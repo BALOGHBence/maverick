@@ -3,6 +3,7 @@ from maverick import (
     GameEvent,
     GameEventType,
     PlayerAction,
+    PlayerSnapshot,
     ActionType,
 )
 
@@ -36,7 +37,6 @@ class GameTranscriber:
     def __init__(self, game: Game | None = None):
         self.game = game
         self.events = []
-        self.uid_to_player = {}
         self.max_line_length = 80
         self.event_dump = []
 
@@ -58,14 +58,22 @@ class GameTranscriber:
 
         self.game = game
         self._subscribe_to_events()
-        self._register_players()
 
     def _subscribe_to_events(self) -> None:
         for event_type in GameEventType:
             self.game.subscribe(event_type, self._handle_event)
 
-    def _register_players(self) -> None:
-        self.uid_to_player = {player.uid: player for player in self.game.state.players}
+    @staticmethod
+    def _get_player(game: Game, uid: str) -> PlayerSnapshot:
+        """Return the current snapshot of the player with *uid*.
+
+        Snapshots are immutable and replaced on every state change, so they
+        must be looked up from the live state rather than cached.
+        """
+        for player in game.state.players:
+            if player.uid == uid:
+                return player
+        raise KeyError(f"No player with uid {uid!r} in the game state.")
 
     @property
     def history(self) -> str:
@@ -157,7 +165,7 @@ class GameTranscriber:
                     big_blind_seat, active_uids=active_uids
                 )
                 utg_player_uid = game.table[utg_position]
-                utg_player = self.uid_to_player[utg_player_uid]
+                utg_player = self._get_player(game, utg_player_uid)
                 self.events.append(f"{utg_player.name} is under the gun.")
 
                 self.events.append("")
@@ -179,7 +187,7 @@ class GameTranscriber:
             case GameEventType.PLAYER_ACTION_TAKEN:
                 action: PlayerAction = event.action
                 player_uid = event.player_uid
-                player = self.uid_to_player[player_uid]
+                player = self._get_player(game, player_uid)
                 current_bet = game.state.current_bet
                 current_pot = game.state.pot
                 last_raise_size = game.state.last_raise_size
@@ -230,7 +238,7 @@ class GameTranscriber:
 
             case GameEventType.PLAYER_CARDS_REVEALED:
                 player_uid = event.player_uid
-                player = self.uid_to_player[player_uid]
+                player = self._get_player(game, player_uid)
                 payload = event.payload
                 self.events.append(
                     (
@@ -249,13 +257,13 @@ class GameTranscriber:
 
             case GameEventType.POT_WON:
                 player_uid = event.player_uid
-                player = self.uid_to_player[player_uid]
+                player = self._get_player(game, player_uid)
                 amount = event.payload.get("amount", 0)
                 self.events.append(f"{player.name} wins {amount}.")
 
             case GameEventType.PLAYER_ELIMINATED:
                 player_uid = event.player_uid
-                player = self.uid_to_player[player_uid]
+                player = self._get_player(game, player_uid)
                 self.events.append(f"{player.name} has been eliminated from the game.")
 
             case GameEventType.HAND_ENDED:
