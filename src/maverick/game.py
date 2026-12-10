@@ -1117,6 +1117,13 @@ class Game:
             self._continue_between_hands()
             self._drain_event_queue()
             return
+        broke = [p.name for p in self.state.players if p.state.stack <= 0]
+        if broke:
+            raise ValueError(
+                f"Players without chips cannot start a game: {', '.join(broke)}. "
+                "Give each player a stack, e.g. "
+                "game.add_player(player, state=PlayerState(stack=1000))."
+            )
         self._log("Game started.\n", logging.INFO, stage_prefix=False)
         self._initialize_game()
         self._event_queue.append(GameEventType.GAME_STARTED)

@@ -151,6 +151,27 @@ class TestGameTranscriberActions(unittest.TestCase):
         self.assertIn("SHOWDOWN", history)
 
 
+class TestGameTranscriberStacks(unittest.TestCase):
+    def test_action_reports_stack_after_the_action(self):
+        # Heads-up: Alice is on the button and posts the small blind (10),
+        # so after calling the big blind her stack is 500 - 20 = 480.
+        game, _, _ = _make_game(
+            p1_actions=[(ActionType.CALL, 10)],
+            p2_actions=[(ActionType.CHECK, None)],
+        )
+        transcriber = GameTranscriber(game)
+        game.start()
+        self.assertIn("[Alice] calls. Remaining stack: 480.", transcriber.history)
+
+    def test_player_added_after_listening_is_transcribed(self):
+        game = Game(small_blind=10, big_blind=20, max_hands=1, first_button_position=0)
+        transcriber = GameTranscriber(game)
+        game.add_player(MockPlayer(uid="p1", name="Alice"), state=PlayerState(stack=500))
+        game.add_player(MockPlayer(uid="p2", name="Bob"), state=PlayerState(stack=500))
+        game.start()
+        self.assertIn("[Alice] folds. Remaining stack: 490.", transcriber.history)
+
+
 class TestGameTranscriberSectionHeaders(unittest.TestCase):
     def test_section_header_fills_max_line_length(self):
         game, _, _ = _make_game()
