@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A subclass of a player class no longer takes its parent's place in `Player.get_by_uid()`. Before, `class MyBot(CallBot)` inherited `CallBot.cls_uid` and `Player.get_by_uid(CallBot.cls_uid)` returned `MyBot`. Now a class is registered under a uid only if it sets `cls_uid` itself.
 - Player classes with the same name in different modules no longer replace each other in the internal player registry.
+- `GameTranscriber` now reports each player's current stack after every action. Before, it always showed the stack the player had when the transcriber started listening.
+- `GameTranscriber` no longer fails on players added to the game after it started listening.
+- `Game.start()` now raises a `ValueError` naming the players without chips. Before, the game crashed with a `TypeError` while assigning the blinds.
 
 ## [0.8.0] - 2026.11.21
 
