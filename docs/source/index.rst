@@ -10,6 +10,7 @@ Maverick - A Poker Library in Python
 :ref:`Installation <installation>` |
 :doc:`Getting Started <getting_started>` |
 :doc:`Poker Fundamentals <poker_fundamentals>` |
+`Interactive Poker Guide <https://baloghbence.github.io/maverick/>`_ |
 :ref:`Hand Rankings <target_hand_rankings>` |
 `Issue Tracker <https://github.com/BALOGHBence/maverick/issues>`_ | 
 `Source Repository <https://github.com/BALOGHBence/maverick>`_
@@ -39,6 +40,17 @@ Maverick - A Poker Library in Python
 Maverick is a comprehensive Python library for simulating poker games. It provides
 a complete game engine with a state machine architecture, making it easy to
 create poker games, develop AI players, and analyze poker scenarios.
+
+.. raw:: html
+
+   <div class="poker-guide-cta">
+     <div class="poker-guide-suits" aria-hidden="true">♠<span class="red">♥</span>♣<span class="red">♦</span></div>
+     <div class="poker-guide-text">
+       <strong>New to poker? Learn it step by step.</strong>
+       <span>Watch a full hand of No-Limit Texas Hold'em play out action by action, test yourself on who wins, and look up any term in the glossary.</span>
+     </div>
+     <a class="poker-guide-button" href="https://baloghbence.github.io/maverick/">Open the interactive guide →</a>
+   </div>
 
 Features
 --------

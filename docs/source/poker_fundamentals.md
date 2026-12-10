@@ -10,6 +10,15 @@ Poker is a family of card games in which players compete to win chips (or money)
 
 This guide explains how Texas Hold'em works through a worked example, introducing the key terminology along the way.
 
+<div class="poker-guide-cta">
+  <div class="poker-guide-suits" aria-hidden="true">♠<span class="red">♥</span>♣<span class="red">♦</span></div>
+  <div class="poker-guide-text">
+    <strong>Prefer to learn by watching?</strong>
+    <span>The interactive guide plays a full hand of No-Limit Texas Hold'em on a virtual table: step through every action, see the pot grow and quiz yourself on which hand wins.</span>
+  </div>
+  <a class="poker-guide-button" href="https://baloghbence.github.io/maverick/">Open the interactive guide →</a>
+</div>
+
 ```{note}
 - Poker rules are largely universal, but small procedural details can vary by venue or online platform.  
 - This document describes the most common modern conventions.
