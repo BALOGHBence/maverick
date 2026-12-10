@@ -14,3 +14,60 @@
     overflow: visible !important;
   }
 }
+
+/* Call-to-action card linking to the interactive poker guide on GitHub Pages */
+.poker-guide-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+  margin: 1.5rem 0 2rem;
+  padding: 1.25rem 1.5rem;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 30% 40%, #1b7a52, #0e4a33 75%);
+  color: #eaf3ee;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+}
+
+.poker-guide-cta .poker-guide-suits {
+  flex: none;
+  font-size: 2rem;
+  line-height: 1;
+  letter-spacing: 0.1em;
+}
+
+.poker-guide-cta .poker-guide-suits .red {
+  color: #ff6b78;
+}
+
+.poker-guide-cta .poker-guide-text {
+  flex: 1 1 18rem;
+}
+
+.poker-guide-cta .poker-guide-text strong {
+  display: block;
+  font-size: 1.2rem;
+  color: #ffffff;
+  margin-bottom: 0.25rem;
+}
+
+.poker-guide-cta .poker-guide-text span {
+  color: rgba(234, 243, 238, 0.85);
+}
+
+.poker-guide-cta a.poker-guide-button,
+.poker-guide-cta a.poker-guide-button:visited {
+  flex: none;
+  display: inline-block;
+  padding: 0.65rem 1.25rem;
+  border-radius: 10px;
+  background: #f2c14e;
+  color: #2b1f00;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.poker-guide-cta a.poker-guide-button:hover {
+  background: #f6cf6c;
+  color: #2b1f00;
+}
