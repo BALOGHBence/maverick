@@ -154,6 +154,24 @@ class TestClsUid(unittest.TestCase):
                     f"Player.get_by_uid should return {player_class.__name__}",
                 )
 
+    def test_subclass_does_not_take_parent_uid(self) -> None:
+        """A subclass that inherits cls_uid is not registered under it."""
+
+        class MyCallBot(CallBot):
+            pass
+
+        self.assertEqual(MyCallBot.cls_uid, CallBot.cls_uid)
+        self.assertIs(Player.get_by_uid(CallBot.cls_uid), CallBot)
+
+    def test_subclass_with_own_uid_is_registered(self) -> None:
+        """A subclass that sets its own cls_uid is registered under it."""
+
+        class MyFoldBot(FoldBot):
+            cls_uid = "0123456789abcdef0123456789abcdef"
+
+        self.assertIs(Player.get_by_uid(MyFoldBot.cls_uid), MyFoldBot)
+        self.assertIs(Player.get_by_uid(FoldBot.cls_uid), FoldBot)
+
 
 if __name__ == "__main__":
     unittest.main()

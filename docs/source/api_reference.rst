@@ -158,6 +158,7 @@ Utilities
 
    maverick.utils.scoring.score_hand
    maverick.utils.holding_strength.estimate_holding_strength
+   maverick.utils.registry.get_builtin_players
 
 Enumerations
 ------------
