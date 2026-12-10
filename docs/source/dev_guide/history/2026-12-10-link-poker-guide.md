@@ -9,7 +9,7 @@ myst:
 | | |
 |---|---|
 | **Date** | 2026-12-10 |
-| **PR / Issues** | — |
+| **PR / Issues** | #118 |
 | **Version** | Unreleased |
 | **Breaking** | No |
 
