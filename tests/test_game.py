@@ -477,6 +477,29 @@ class TestGameStart(unittest.TestCase):
 
         self.assertEqual(game.state.hand_number, 2)
 
+    def test_start_rejects_players_without_chips(self):
+        """Starting with a zero-stack player raises a clear error."""
+        game = create_game(max_hands=1)
+        game.add_player(SimpleTestPlayer(uid="p1", name="P1"))
+        game.add_player(SimpleTestPlayer(uid="p2", name="P2"), state=PlayerState(stack=100))
+
+        with self.assertRaisesRegex(ValueError, "without chips.*P1"):
+            game.start()
+
+    def test_start_without_first_button_position(self):
+        """The button is drawn by cards when no first position is given."""
+        game = Game(small_blind=1, big_blind=2, max_hands=3)
+        for i in range(3):
+            game.add_player(
+                SimpleTestPlayer(uid=f"p{i}", name=f"P{i}"),
+                state=PlayerState(stack=100),
+            )
+
+        game.start()
+
+        self.assertEqual(game.state.hand_number, 3)
+        self.assertIsNotNone(game.state.button_position)
+
     def test_start_emits_game_started_event(self):
         """Test that start emits GAME_STARTED event."""
         game = create_game(max_hands=1)
