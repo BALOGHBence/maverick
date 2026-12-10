@@ -17,6 +17,7 @@
   <div>
     <a href="https://pymaverick.readthedocs.io/en/latest/index.html"><img src="https://img.shields.io/badge/Documentation-blue?style=flat" alt="Documentation"></a>
     <a href="https://pymaverick.readthedocs.io/en/latest/LLMs.html"><img src="https://img.shields.io/badge/%F0%9F%A4%96%20Coding%20Agents-Guide-8A2BE2?style=flat" alt="Coding Agents Guide"></a>
+    <a href="https://baloghbence.github.io/maverick/"><img src="https://img.shields.io/badge/%E2%99%A0%20Learn%20Poker-Interactive%20Guide-0e4a33?style=flat" alt="Interactive Poker Guide"></a>
   </div>
   
   <br>
@@ -45,6 +46,16 @@
           <code>llms.txt</code> &nbsp;•&nbsp; <code>llms-full.txt</code> &nbsp;•&nbsp; per-page Markdown &nbsp;•&nbsp; Claude Code plugin &amp; skills
         </p>
         <a href="https://pymaverick.readthedocs.io/en/latest/LLMs.html"><img src="https://img.shields.io/badge/Read%20the%20Coding%20Agents%20Guide-%E2%86%92-8A2BE2?style=for-the-badge&logo=anthropic&logoColor=white" alt="Read the Coding Agents Guide"></a>
+      </td>
+    </tr>
+    <tr>
+      <td align="center">
+        <h3>♠️ ♥️ New to Poker? ♣️ ♦️</h3>
+        <p>
+          Learn No-Limit Texas Hold'em by watching one full hand play out, action by action.<br>
+          Hand rankings, a "who wins?" quiz, betting rules, Omaha and a searchable glossary.
+        </p>
+        <a href="https://baloghbence.github.io/maverick/"><img src="https://img.shields.io/badge/Open%20the%20Interactive%20Poker%20Guide-%E2%86%92-0e4a33?style=for-the-badge" alt="Open the Interactive Poker Guide"></a>
       </td>
     </tr>
   </table>
