@@ -150,6 +150,17 @@ class TestGameTranscriberActions(unittest.TestCase):
         )
         self.assertIn("SHOWDOWN", history)
 
+    def test_all_in_action_logged(self):
+        # Alice posts the small blind (10) and then shoves the rest of her
+        # 500 chips, so her total bet on the street is 500.
+        history = self._run(
+            p1_actions=[(ActionType.ALL_IN, None)],
+            p2_actions=[(ActionType.FOLD, None)],
+        )
+        self.assertIn(
+            "[Alice] goes all in for a total bet of 500. Remaining stack: 0.", history
+        )
+
 
 class TestGameTranscriberStacks(unittest.TestCase):
     def test_action_reports_stack_after_the_action(self):

@@ -237,6 +237,13 @@ class GameTranscriber:
                         self.events.append(
                             f"[{player.name}] bets {action.amount}. Remaining stack: {player.state.stack}."
                         )
+                    case ActionType.ALL_IN:
+                        # The event carries the action as the player sent it, so
+                        # its amount may be unset: report the bet from the state.
+                        self.events.append(
+                            f"[{player.name}] goes all in for a total bet of "
+                            f"{player.state.current_bet}. Remaining stack: {player.state.stack}."
+                        )
 
                 self.events.append(
                     (
