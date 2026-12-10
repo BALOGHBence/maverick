@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added "Poker, step by step", an interactive beginner's guide to No-Limit Texas Hold'em, served with GitHub Pages from the `pages/` folder. A new workflow deploys it whenever it changes on `main`.
+
 ## [0.8.0] - 2026.11.21
 
 ### Added

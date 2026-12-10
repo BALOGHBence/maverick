@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poker, step by step</title>
+<meta name="claude:search" content="An interactive beginner's guide to poker, focused on No-Limit Texas Hold'em. Step forward and back through a full example hand on a dark green felt table, learn hand rankings on a rarity ladder, test yourself on which hand wins, and look up terms in a searchable glossary. Also covers betting structures, Pot-Limit Omaha and other variants.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<style>
+/* VOICE: a calm dealer at a late-night table, explaining one hand to a friend.
+   IDEA: the page is the table: a full-bleed felt band where the hand plays out, rules printed below like a card-room placard.
+   PICTURE: an oval table with glass seats, chips and cards, stepped through action by action.
+   COLOUR and TYPE: deep felt green, chip gold for "now", card red for suits; Archivo, extra-wide for headings, normal for text.
+   LAYOUT: one felt band (bar, title, table and narration side by side, street track), then light sections; stacks under 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#eef2ef,#08130e);--ink:light-dark(#0d1f17,#e6eee9);--mute:light-dark(#4b5d54,#9fb2a7);--panel:light-dark(#ffffff,#0f1d17);--line:light-dark(#d3dcd6,#1f3129);--felt:#0e4a33;--deep:#062a1d;--gold:#f2c14e;--red:light-dark(#c8202f,#ff6b78);--on:#eaf3ee;--onm:rgba(234,243,238,.72)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;font-stretch:125%;font-weight:800;line-height:1.05;letter-spacing:-.01em;text-wrap:balance;margin:0 0 .45em}
+h2{font-size:clamp(28px,3.6vw,40px)}h3{font-size:19px;font-stretch:110%}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.lede{color:var(--mute);max-width:66ch;margin:0 0 1.4em}
+a{color:inherit}html{scroll-padding-top:76px;scroll-behavior:smooth}
+button{font:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.cd{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:46px;height:64px;border-radius:7px;background:#fff;color:#14171a;box-shadow:0 1px 0 rgba(0,0,0,.2),0 4px 10px rgba(0,0,0,.22);font-weight:800;line-height:1;flex:none;font-stretch:100%}
+.cd b{font-size:19px}.cd i{font-style:normal;font-size:19px}.cd.red{color:#c8202f}
+.cd.back{background:radial-gradient(circle at 50% 50%,transparent 32%,rgba(255,255,255,.18) 33% 36%,transparent 37%),repeating-linear-gradient(45deg,#7d1624 0 4px,#9a2333 4px 8px);border:3px solid #fff}
+.cd.slot{background:transparent;border:1.5px dashed rgba(255,255,255,.28);box-shadow:none}
+.cd.hi{box-shadow:0 0 0 3px var(--gold),0 8px 18px rgba(0,0,0,.35);transform:translateY(-5px)}
+.cd.sm{width:30px;height:42px;border-radius:5px}.cd.sm b,.cd.sm i{font-size:14px}.cd.sm.back{border-width:2px}
+.cards{display:flex;gap:6px;flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<style>
+.felt-band{background:radial-gradient(1100px 620px at 32% 62%,#0f4f36,var(--deep) 72%);color:var(--on)}
+.bar{display:flex;align-items:center;gap:16px;padding:12px max(5vw,16px);background:rgba(4,30,21,.92);backdrop-filter:blur(8px);border-bottom:1px solid rgba(255,255,255,.08)}
+@media(min-width:900px){.bar{position:sticky;top:0;z-index:5}}
+.mark{flex:none;font-weight:800;font-stretch:125%;font-size:15px;text-decoration:none;display:flex;gap:2px}
+.mark span:nth-child(odd){color:var(--on)}.mark span:nth-child(even){color:#ff6b78}
+.nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}.nav a:first-child{margin-left:auto}
+.nav a{flex:none;text-decoration:none;color:var(--onm);border-radius:999px;padding:9px 13px;font-weight:600;font-size:15px}
+.nav a:hover{color:var(--on);background:rgba(255,255,255,.08)}
+.mav{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--gold);color:var(--gold);font-weight:800;font-size:15px;text-decoration:none;transition:background .15s,color .15s}
+.mav:hover{background:var(--gold);color:#2b1f00}
+.hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px clamp(20px,3vw,40px);align-items:center;padding:clamp(20px,2.6vw,32px) max(5vw,16px) 0;max-width:calc(1240px + 10vw);margin:0 auto}
+.hero h1{font-size:clamp(32px,4.6vw,54px);margin:0}
+.hero p{margin:0;color:var(--onm);font-size:16px;max-width:46ch}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="felt-band">
+<header class="bar"><a class="mark" href="#hand" aria-label="Poker, step by step"><span>♠</span><span>♥</span><span>♣</span><span>♦</span></a>
+  <nav class="nav" aria-label="Sections"><a href="#hand">The hand</a><a href="#ranks">Rankings</a><a href="#quiz">Who wins?</a><a href="#betting">Betting rules</a><a href="#omaha">Omaha &amp; others</a><a href="#tips">Tips</a><a href="#glossary">Glossary</a><a href="#python">Python library</a></nav>
+  <a class="mav" href="https://pymaverick.readthedocs.io/en/latest/index.html" title="maverick documentation on Read the Docs">Maverick<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4.5 2H10v5.5M10 2 3 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></a>
+</header>
+<div class="hero">
+  <h1>Poker, step by step</h1>
+  <p>Learn No-Limit Texas Hold'em by watching one full hand. Six players, blinds of 1 and 2, everyone starts with 200 chips. You sit at the bottom.</p>
+</div>
+
+<style>
+.stage{padding:clamp(28px,3.5vw,44px) max(5vw,16px) clamp(32px,4vw,56px)}
+.stepper{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:stretch;max-width:1240px;margin:0 auto}
+@media(max-width:900px){.stepper{grid-template-columns:minmax(0,1fr)}}
+.tcol{display:flex;flex-direction:column;gap:10px}
+.nwrap{position:relative}
+@media(min-width:901px){.nwrap .narr{position:absolute;inset:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}}
+.tbl{position:relative;aspect-ratio:16/10.5;width:100%}
+.felt{position:absolute;inset:11% 8%;border-radius:50%;background:radial-gradient(ellipse at 50% 38%,#228a5c,#11603f 58%,#0b4a30);border:13px solid #03180f;box-shadow:0 0 0 1px rgba(255,255,255,.1),0 30px 60px rgba(0,0,0,.45),inset 0 12px 34px rgba(0,0,0,.35)}
+.felt::after{content:"";position:absolute;inset:9% 7%;border-radius:50%;border:1.5px dashed rgba(255,255,255,.16)}
+.seat{position:absolute;transform:translate(-50%,-50%);width:114px;background:rgba(4,28,19,.9);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:11px 6px 6px;text-align:center;color:var(--on);box-shadow:0 10px 24px rgba(0,0,0,.35);transition:opacity .3s,box-shadow .3s}
+.seat .nm{font-weight:700;font-size:15px;display:flex;justify-content:center;gap:6px;align-items:center}
+.seat em{font-style:normal;font-size:13px;font-weight:800;background:var(--gold);color:#2b1f00;border-radius:5px;padding:0 5px;line-height:1.45}
+.seat .hc{display:flex;justify-content:center;gap:3px;min-height:46px;align-items:center}.seat .hc:empty{min-height:6px}
+.seat .stk{font-size:14px;color:var(--onm);font-variant-numeric:tabular-nums}
+.seat.out{opacity:.38}.seat.act{border-color:var(--gold);box-shadow:0 0 0 2px var(--gold),0 0 30px rgba(242,193,78,.4)}
+.seat.win{background:linear-gradient(160deg,#f7d57a,#e0a93a);color:#2b1f00;border-color:#f7d57a}.seat.win .stk{color:#4a3600}.seat.win em{background:#2b1f00;color:var(--gold)}
+.say{position:absolute;left:50%;top:-13px;transform:translateX(-50%);background:#fff;color:#0d1f17;font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.3)}
+.bet,.dbtn{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;color:#fff;font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+.chip{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#fff 0 28%,#c8202f 29% 60%,#fff 61% 69%,#c8202f 70%);box-shadow:0 2px 0 rgba(0,0,0,.4)}
+.dbtn{width:26px;height:26px;border-radius:50%;background:#fff;color:#111;justify-content:center;font-size:13px;font-weight:800;box-shadow:0 2px 0 #9aa}
+.mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center}
+.pot{color:#fff;font-weight:800;margin-bottom:8px;font-variant-numeric:tabular-nums;font-stretch:115%}.pot small{color:rgba(255,255,255,.7);font-weight:600;font-stretch:100%}
+.brd{display:flex;gap:5px;justify-content:center}
+.bet.r{transform:translate(-100%,-50%);flex-direction:row-reverse}.bet.l{transform:translate(0,-50%)}
+.track{display:grid;grid-template-columns:repeat(7,minmax(0,1fr)) minmax(0,1.3fr) minmax(0,1fr);gap:4px 4px}
+.track button{grid-row:3}
+.g{grid-row:1;position:relative;text-align:center;border-top:2px solid rgba(255,255,255,.2);padding-top:5px;font-size:13px;font-weight:600;color:var(--onm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g::before,.g::after{content:"";position:absolute;top:-2px;width:2px;height:7px;background:rgba(255,255,255,.2)}.g::before{left:0}.g::after{right:0}
+.g1{grid-column:1}.g2{grid-column:2/9}.g9{grid-column:9}.gst{grid-row:2;grid-column:4/8;margin-top:4px}
+.g.on{color:var(--gold);border-color:var(--gold)}.g.on::before,.g.on::after{background:var(--gold)}
+.g .sh{display:none}
+.track button{background:none;border:0;padding:6px 0 0;color:var(--onm);font-size:13px;font-weight:600;text-align:center;min-height:44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:6px}
+.track button:hover{color:var(--on)}.track button:hover span{background:rgba(255,255,255,.4);transform:scaleY(1.6)}.track button span{transition:transform .15s,background .15s}
+.track button span{display:block;height:5px;border-radius:3px;background:rgba(255,255,255,.14);margin-bottom:6px}
+.track button.done span{background:rgba(255,255,255,.55)}.track button.done{color:var(--on)}
+.track button.on span{background:var(--gold)}.track button.on{color:var(--gold)}
+.tog{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;min-height:44px;color:var(--onm)}
+.tog input{width:20px;height:20px;accent-color:var(--gold)}.thint{color:var(--gold);font-weight:600}
+@media(max-width:600px){.tbl{aspect-ratio:3/4.6}.felt{inset:10% 16%;border-width:10px}.seat{width:86px;padding:9px 4px 4px}.seat .nm{font-size:14px}.brd .cd{width:30px;height:42px}.brd .cd b,.brd .cd i{font-size:14px}.brd{gap:3px}.seat .hc{min-height:38px}.tcol .ctl{display:grid;grid-template-columns:1fr 1.5fr 1fr}.tcol .btn{padding:0 10px}.tcol .btn.pri{min-width:0}.tcol .ctl .tog{margin-left:0;grid-column:1/-1}.track{gap:3px}.g1 span,.g9 span,.g .lg{display:none}.g .sh{display:inline}.track button{font-size:0}.track button span{margin:0}}
+.narr{display:flex;flex-direction:column;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.12);border-radius:22px;padding:clamp(18px,2.2vw,28px);backdrop-filter:blur(6px)}
+.cnt{font-size:14px;color:var(--onm);font-weight:600;margin-bottom:6px}
+.narr h3{font-size:clamp(22px,2.3vw,28px);color:#fff}
+.narr p{margin:0 0 .8em;color:var(--onm)}.narr p b{color:var(--on)}
+.body{flex:1}
+.terms{border-top:1px solid rgba(255,255,255,.12);margin-top:10px;padding-top:12px}
+.terms h4{margin:0 0 6px;font-size:14px;color:var(--onm);font-weight:600}
+.terms dl{margin:0}.terms dt{font-weight:700}.terms dt a{text-decoration:none;color:var(--gold)}.terms dt a:hover{text-decoration:underline}
+.terms dd{margin:0 0 8px;color:var(--onm);font-size:16px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.ctl .tog{margin-left:auto}
+.btn{min-height:46px;padding:0 20px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:transparent;color:var(--on);font-weight:700}
+.btn:hover{background:rgba(255,255,255,.08)}
+.btn.pri{background:var(--gold);border-color:var(--gold);color:#2b1f00;min-width:140px}
+.btn.pri:hover{background:#f6cf6c}
+.btn:disabled{opacity:.35;cursor:default}
+.hint{font-size:14px;color:var(--onm);margin-top:12px}
+kbd{font:inherit;font-weight:700;border:1px solid rgba(255,255,255,.3);border-radius:5px;padding:0 5px}
+</style>
+<section class="stage" id="hand" aria-label="Example hand">
+  <div class="stepper">
+    <div class="tcol">
+      <div class="tbl" id="tbl" aria-label="Poker table"></div>
+      <div class="track" id="flow" aria-label="Progress through the game"></div>
+      <div class="ctl">
+        <button class="btn" id="prev">Back</button>
+        <button class="btn pri" id="next">Next</button>
+        <button class="btn" id="reset">Restart</button>
+        <label class="tog"><input type="checkbox" id="showAll"> Show everyone's cards <span class="thint" id="tHint"></span></label>
+      </div>
+    </div>
+    <div class="nwrap"><div class="narr" aria-live="polite">
+      <div class="cnt" id="cnt"></div>
+      <h3 id="stT"></h3>
+      <div class="body"><div id="stX"></div><div class="terms" id="stK"></div></div>
+      <div class="hint">Use <kbd>←</kbd> <kbd>→</kbd> on a keyboard. Players and cards are invented for teaching.</div>
+    </div></div>
+  </div>
+</section>
+</div>
+
+<style>
+.ladder{display:grid;gap:8px}
+.ritem{display:grid;grid-template-columns:44px auto minmax(0,1fr) 170px;gap:6px 22px;align-items:center;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.ritem .n{font-weight:900;font-stretch:125%;font-size:26px;color:var(--red)}
+.ritem h3{margin:0 0 2px}.ritem p{margin:0;color:var(--mute);font-size:16px}
+.ritem .cards{gap:4px;flex-wrap:nowrap}.ritem .cd{width:38px;height:54px;border:1px solid #e1e4e2}.ritem .cd b,.ritem .cd i{font-size:16px}
+.fq{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.fq div{height:8px;border-radius:4px;background:var(--line);margin-bottom:5px;overflow:hidden}.fq div span{display:block;height:100%;background:var(--felt);border-radius:4px}
+:root[data-theme=dark] .fq div span{background:#3fae7b}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .fq div span{background:#3fae7b}}
+@media(max-width:860px){.ritem{grid-template-columns:36px minmax(0,1fr);padding:14px}.ritem .cards,.ritem .rt,.ritem .fq{grid-column:2}}
+.note{font-size:15px;color:var(--mute);margin-top:16px;max-width:80ch}
+</style>
+<section class="band" id="ranks"><div class="wrap">
+  <h2>Hand rankings</h2>
+  <p class="lede">Your hand is the best five cards you can make from your two hole cards plus the five on the board. Higher on this ladder beats lower. Suits never outrank each other, so two equal flushes split the pot.</p>
+  <div class="ladder" id="rlist"></div>
+  <p class="note">The bar shows how often your best five of seven cards makes exactly that hand when all seven are dealt. Rarer hands rank higher: that's why a flush beats a straight.</p>
+</div></section>
+
+<style>
+.alt{background:var(--panel);border-block:1px solid var(--line)}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,370px),1fr));gap:14px}
+.q{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:18px}
+.q .lbl{font-size:14px;font-weight:700;color:var(--mute);margin:8px 0 6px}
+.q .hands{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.q .cd{width:38px;height:54px;border:1px solid #e1e4e2}.q .cd b,.q .cd i{font-size:16px}
+.q .opts{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
+.q .opts button{flex:1 1 90px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-weight:700}
+.q .opts button:hover{border-color:var(--ink)}
+.q .opts button.ok{background:#0e4a33;border-color:#0e4a33;color:#fff}
+.q .opts button.no{background:#c8202f;border-color:#c8202f;color:#fff}
+.q .why{margin-top:10px;font-size:16px;color:var(--mute)}
+.score{font-weight:700;margin-bottom:14px}
+</style>
+<section class="band alt" id="quiz"><div class="wrap">
+  <h2>Who wins?</h2>
+  <p class="lede">Reading the board is where most new players slip. Pick a winner for each showdown, then read why.</p>
+  <div class="score" id="score">0 of 6 answered</div>
+  <div class="qgrid" id="qgrid"></div>
+</div></section>
+
+<style>
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(20px,3vw,48px)}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td:first-child{font-weight:700}
+.cols ul{padding-left:1.2em;margin:0}.cols li{margin-bottom:.6em}
+.ex{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;font-size:16px;margin-top:14px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;font-weight:700;color:var(--mute)}}
+</style>
+<section class="band" id="betting"><div class="wrap">
+  <h2>Betting rules that trip people up</h2>
+  <div class="cols">
+    <div>
+      <h3>How much can you bet?</h3>
+      <p>"No-Limit" describes the betting, not the cards. The same game can be played three ways:</p>
+      <table class="stack"><thead><tr><th>Structure</th><th>Largest bet</th><th>Where you see it</th></tr></thead><tbody>
+        <tr><td>No-Limit</td><td>Your whole stack, any time</td><td>Hold'em cash games and tournaments</td></tr>
+        <tr><td>Pot-Limit</td><td>The size of the pot, counting your call first</td><td>Omaha</td></tr>
+        <tr><td>Fixed-Limit</td><td>One set amount per street (small early, double later)</td><td>Home games, mixed games, stud</td></tr>
+      </tbody></table>
+    </div>
+    <div>
+      <h3>The rules of a betting round</h3>
+      <ul>
+        <li><b>Order:</b> action moves clockwise. Before the flop the player left of the big blind starts; on later streets the first active player left of the button starts.</li>
+        <li><b>Minimum bet:</b> one big blind.</li>
+        <li><b>Minimum raise:</b> at least the size of the last bet or raise. Facing a bet of 10, you may raise to 20 or more. If someone then raises to 50 (a raise of 40), the next raise must go to at least 90.</li>
+        <li><b>A round ends</b> when everyone still in has put in the same amount, or everyone has checked.</li>
+        <li><b>Say it or do it in one motion.</b> Announce "raise" before adding chips; sliding chips out in several trips (a "string bet") can be ruled a call.</li>
+      </ul>
+      <div class="ex"><b>Side pots.</b> You can't be forced out by a bet bigger than your stack: you go all-in for what you have. Say A is all-in for 50 and B and C each put in 150. The main pot of 150 (50 from each) can be won by anyone; the extra 200 forms a side pot only B and C can win.</div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.om{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:start}
+@media(max-width:860px){.om{grid-template-columns:minmax(0,1fr)}}
+.om ul{padding-left:1.2em}.om li{margin-bottom:.5em}
+.omdemo{background:radial-gradient(ellipse at 50% 30%,#1b7a52,#0e4a33 70%);border-radius:24px;padding:22px;color:#fff;box-shadow:0 20px 40px rgba(0,0,0,.2)}
+.omdemo .lbl{font-weight:600;font-size:14px;color:rgba(255,255,255,.75);margin:4px 0 8px}
+.omdemo .cards{margin-bottom:10px}
+.seg{display:flex;gap:4px;margin:16px 0 12px;padding:4px;background:rgba(0,0,0,.25);border-radius:14px}
+.seg button{flex:1;min-height:44px;border-radius:10px;border:0;background:transparent;color:rgba(255,255,255,.8);font-weight:700}
+.seg button[aria-pressed=true]{background:#fff;color:#0e4a33}
+.omres{min-height:3.2em;font-size:16px;color:rgba(255,255,255,.85)}.omres b{color:#fff}
+.vars{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px;margin-top:32px}
+.var{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px}
+.var p{margin:0;color:var(--mute);font-size:16px}
+</style>
+<section class="band alt" id="omaha"><div class="wrap">
+  <h2>Omaha and other games</h2>
+  <div class="om">
+    <div>
+      <p>Once you know Hold'em, <b>Pot-Limit Omaha (PLO)</b> is the usual next step. The flop, turn, river, blinds and hand rankings stay the same. Three things change:</p>
+      <ul>
+        <li>You get <b>four</b> hole cards instead of two.</li>
+        <li>You must use <b>exactly two</b> hole cards and <b>exactly three</b> board cards. Not one, not three.</li>
+        <li>It's usually <b>pot-limit</b>: the biggest raise is what the pot would be after you call. Pot 10, opponent bets 10: you call 10 (pot becomes 30), so you may raise by 30, to 40 total.</li>
+      </ul>
+      <p>The exactly-two rule catches everyone at first. Switch between the two readings: the same cards mean very different things.</p>
+    </div>
+    <div class="omdemo">
+      <div class="lbl">Board</div><div class="cards" id="omB"></div>
+      <div class="lbl">Your four hole cards</div><div class="cards" id="omH"></div>
+      <div class="seg"><button id="omHE" aria-pressed="true">Read as Hold'em</button><button id="omO" aria-pressed="false">Read as Omaha</button></div>
+      <div class="omres" id="omR"></div>
+    </div>
+  </div>
+  <div class="vars">
+    <div class="var"><h3>Seven-Card Stud</h3><p>No community cards. Each player gets seven cards of their own, some face up, with a betting round after each new card. Best five of seven wins.</p></div>
+    <div class="var"><h3>Five-Card Draw</h3><p>The classic home game. Five private cards, one betting round, swap some for new ones, then a final round.</p></div>
+    <div class="var"><h3>Short Deck (6+)</h3><p>Hold'em with the 2s to 5s removed. With fewer cards, a flush is harder to make and beats a full house.</p></div>
+    <div class="var"><h3>Hi-Lo games</h3><p>In Omaha Hi-Lo and Stud Hi-Lo the pot is split between the best high hand and the best low hand (five different cards, 8 or lower).</p></div>
+  </div>
+</div></section>
+
+<style>
+.tips{background:radial-gradient(900px 500px at 80% 0%,#0f4f36,var(--deep) 70%);color:var(--on)}
+.tips h2{color:#fff}.tips .lede{color:var(--onm)}
+.tl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-template-rows:auto 1fr;gap:16px clamp(20px,3vw,36px);align-items:start}
+.tlist{grid-column:1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tl button[role=tab]{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.22);color:var(--on);font-weight:700;font-size:15px;padding:10px 12px 10px 14px;min-height:48px;border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.28);transition:transform .15s,background .15s,border-color .15s}
+.tl button[role=tab]::after{content:"";flex:none;width:8px;height:8px;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);opacity:.55;transition:transform .15s,opacity .15s;margin-right:4px}
+.tl button[role=tab]:hover{background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,.09));border-color:rgba(242,193,78,.7);transform:translateY(-1px)}
+.tl button[role=tab]:hover::after{opacity:1;transform:translateX(3px) rotate(45deg)}
+.tl button[role=tab]:active{transform:translateY(1px);box-shadow:0 1px 0 rgba(0,0,0,.28)}
+.tl button[role=tab][aria-selected=true]{background:var(--gold);border-color:var(--gold);color:#2b1f00;box-shadow:0 3px 0 #a9822a}.tl button[role=tab][aria-selected=true]::after{opacity:1}
+.tx,.mini{background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.06);border-radius:20px;padding:clamp(18px,2vw,26px);box-shadow:inset 0 2px 10px rgba(0,0,0,.2)}
+.tx{grid-column:1;align-self:stretch}
+.tx h3{font-size:clamp(21px,2.1vw,26px);color:#fff}
+.tx p{margin:0 0 .9em;color:var(--onm)}.tx p:last-child{margin-bottom:0}.tx p b,.tx li b{color:var(--on)}
+.tx ul{margin:0 0 1em;padding-left:1.2em;color:var(--onm)}.tx li{margin-bottom:.5em}
+.tm{grid-column:2;grid-row:1/span 2;align-self:stretch;display:flex}
+.tm .mini{flex:1;display:flex;flex-direction:column}.tm .mini .tbl{margin:auto 0}
+.mini{padding:16px}
+.mhead{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;font-weight:700;color:var(--on);font-size:15px}
+.mctl{display:flex;gap:6px}.btn.sm{min-height:40px;padding:0 14px;font-size:14px;border-radius:10px;min-width:0}.btn:not(.pri){border-color:rgba(255,255,255,.32);background:rgba(255,255,255,.06)}.btn:not(.pri):not(:disabled):hover{background:rgba(255,255,255,.14);border-color:rgba(242,193,78,.7)}
+.mini .tbl{margin:12px 0 0}
+@media(max-width:760px){.tl{display:flex;flex-direction:column;gap:6px}.tl button[role=tab][aria-selected=true]::after{transform:rotate(135deg)}.tl button[role=tab]{width:100%}.tp{margin:2px 0 10px;display:grid;gap:10px}.tx{padding:18px 16px}.mini{padding:14px 10px 4px}.mhead{padding-inline:4px}}
+</style>
+<section class="band tips" id="tips"><div class="wrap">
+  <h2>Good habits for your first games</h2>
+  <p class="lede">Pick a habit to read about it and see the moment in the example hand where it matters.</p>
+  <div class="tl" id="tl"></div>
+</div></section>
+
+<style>
+.py{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:center}
+@media(max-width:860px){.py{grid-template-columns:minmax(0,1fr)}}
+.py ul{padding-left:1.2em;margin:0 0 1.2em}.py li{margin-bottom:.4em}
+.links{display:flex;gap:10px;flex-wrap:wrap}
+.lk{display:inline-flex;align-items:center;min-height:46px;padding:0 20px;border-radius:12px;font-weight:700;text-decoration:none;border:1px solid var(--line);background:var(--panel)}
+.lk.pri{background:#0e4a33;border-color:#0e4a33;color:#fff}
+.lk:hover{border-color:var(--ink)}.lk.pri:hover{background:#13603f}
+.term{background:#06190f;color:#d8e8de;border-radius:18px;padding:18px 20px;box-shadow:0 20px 40px rgba(0,0,0,.2)}
+.term .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;color:rgba(216,232,222,.7);font-size:14px}
+.term pre{margin:0;font:15px/1.7 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto}
+.term .c{color:#7fa892}.term .k{color:var(--gold)}
+.cp{min-height:36px;padding:0 12px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;font-size:14px;font-weight:700}
+</style>
+<section class="band alt" id="python"><div class="wrap py">
+  <div>
+    <h2>Simulate poker in Python</h2>
+    <p class="lede">Once the rules click, try playing thousands of hands in code. <b>maverick</b> is an open-source Python library for simulating poker games, from the author of this guide.</p>
+    <ul>
+      <li>Runs the full game loop: dealing, betting rounds, showdown and pot distribution.</li>
+      <li>Write your own bot by implementing a single method.</li>
+      <li>Built-in hand scoring, plus a stream of game events for logging, analysis or replay.</li>
+      <li>MIT licensed.</li>
+    </ul>
+    <div class="links">
+      <a class="lk pri" href="https://pymaverick.readthedocs.io/en/latest/index.html">Read the documentation</a>
+      <a class="lk" href="https://github.com/BALOGHBence/maverick">View the code on GitHub</a>
+    </div>
+  </div>
+  <div class="term">
+    <div class="top"><span>Install from PyPI</span><button class="cp" id="cp">Copy</button></div>
+    <pre><span class="k">pip install</span> maverick</pre>
+  </div>
+</div></section>
+
+<style>
+.gs{width:100%;max-width:420px;min-height:46px;font:inherit;font-size:16px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);margin-bottom:18px}
+.glo{columns:2 380px;column-gap:48px;margin:0}
+.glo div{break-inside:avoid;padding:11px 0;border-bottom:1px solid var(--line)}
+.glo dt{font-weight:700}.glo dd{margin:2px 0 0;color:var(--mute);font-size:16px}
+.glo div:target{background:light-dark(#fff3cf,#2b2610);padding-inline:10px;border-radius:10px}
+.empty{color:var(--mute)}
+footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+</style>
+<section class="band" id="glossary"><div class="wrap">
+  <h2>Glossary</h2>
+  <p class="lede">Every term used on this page, plus a few you'll hear at the table.</p>
+  <input class="gs" id="gs" type="search" placeholder="Search terms, e.g. kicker" aria-label="Search glossary">
+  <dl class="glo" id="glo"></dl>
+  <p class="empty" id="gEmpty" hidden>No terms match that search. Try a shorter word.</p>
+</div></section>
+<footer><div class="wrap">For learning only. House rules vary a little between card rooms, so ask the dealer when in doubt. Simulate it yourself with <a href="https://github.com/BALOGHBence/maverick">maverick</a> (<a href="https://pymaverick.readthedocs.io/en/latest/index.html">docs</a>).</div></footer>
+
+<script>
+{
+const SU={s:'♠',h:'♥',d:'♦',c:'♣'};
+const cd=(c,cls='')=>{if(!c)return `<span class="cd back ${cls}"></span>`;const r=c[0]==='T'?'10':c[0];return `<span class="cd ${'hd'.includes(c[1])?'red':''} ${cls}"><b>${r}</b><i>${SU[c[1]]}</i></span>`};
+const cards=(a,hi=[])=>a.map(c=>cd(c,hi.includes(c)?'hi':'')).join('');
+
+const G={
+action:["Action","Whose turn it is, or the betting itself: \"the action is on you\"."],
+allin:["All-in","Betting every chip you have left. You stay in the hand to showdown, but can only win as much from each opponent as you put in."],
+ante:["Ante","A small forced bet everyone posts before the deal. Common in tournaments and stud games."],
+bb:["Big blind (BB)","The larger forced bet, posted two seats left of the button. It sets the minimum bet for the hand."],
+bet:["Bet","Putting chips in when nobody else has bet yet on this street."],
+bestfive:["Best five","Your hand is the best five-card combination from your hole cards and the board. In Hold'em you may use two, one or none of your hole cards."],
+blinds:["Blinds","The two forced bets (small and big) posted before the deal, so every pot starts with something to win. \"1/2\" means blinds of 1 and 2."],
+bluff:["Bluff","Betting or raising with a weak hand to make better hands fold."],
+board:["Board","The community cards in the middle of the table."],
+brick:["Brick (blank)","A card that changes nothing obvious and completes no draws."],
+burn:["Burn card","The top card the dealer discards face down before each street, so nobody can profit from a glimpsed or marked card."],
+button:["Button (dealer button)","The disc marking the dealer position. It moves one seat clockwise every hand. The button acts last on every street after the flop."],
+call:["Call","Matching the current bet to stay in the hand."],
+cbet:["Continuation bet (c-bet)","A flop bet by the player who made the last raise before the flop, continuing to represent a strong hand."],
+check:["Check","Passing without betting. Only allowed when no one has bet on this street."],
+checkraise:["Check-raise","Checking, then raising after an opponent bets. Usually a sign of strength, sometimes a bold bluff."],
+community:["Community cards","Face-up cards shared by everyone: three on the flop, one on the turn, one on the river."],
+cutoff:["Cutoff (CO)","The seat directly right of the button; the second-best position."],
+deadmoney:["Dead money","Chips in the pot from players who have folded. Whoever wins the pot gets them."],
+draw:["Draw","An unfinished hand that needs another card, such as four cards to a flush."],
+effective:["Effective stack","The smaller of two players' stacks: the most either can win from or lose to the other."],
+equity:["Equity","Your share of the pot based on how often you'd win if all cards were dealt out."],
+flop:["Flop","The first three community cards, dealt face up together. Also the second betting round."],
+fold:["Fold","Giving up your hand and any chips you've already put in."],
+headsup:["Heads-up","Only two players left in a hand (or a game between two players)."],
+hijack:["Hijack (HJ)","The seat two places right of the button."],
+holecards:["Hole cards","Your private cards, dealt face down. Two in Hold'em, four in Omaha."],
+inposition:["In position","Acting after your opponent, so you see their choice before making yours. Acting first is \"out of position\"."],
+kicker:["Kicker","A side card that breaks ties between otherwise equal hands. With A-K on a K-high board, the ace is your kicker."],
+limp:["Limp","Just calling the big blind before the flop instead of raising."],
+minraise:["Minimum raise","A raise must be at least as big as the last bet or raise on the street. Facing 2, you raise to at least 4."],
+muck:["Muck","Throwing your cards away face down, or the discard pile itself. A loser at showdown may muck instead of showing."],
+nolimit:["No-Limit","A betting structure where any bet or raise may be as large as your entire stack."],
+nuts:["The nuts","The best possible hand given the board."],
+omaha:["Omaha","A Hold'em relative where each player gets four hole cards and must use exactly two of them with three board cards."],
+outs:["Outs","Unseen cards that would improve your hand to a likely winner. A flush draw has nine."],
+pot:["Pot","All chips bet in the current hand. The winner takes it."],
+potlimit:["Pot-Limit","A betting structure where the biggest raise is the size of the pot after you call."],
+potodds:["Pot odds","The price of a call compared with the pot. Calling 10 to win a pot that will total 40 needs you to win 10 ÷ 40 = 25% of the time."],
+position:["Position","Your seat relative to the button, which sets the order you act in. Later is better."],
+preflop:["Preflop","The first betting round, after hole cards are dealt and before the flop."],
+raise:["Raise","Increasing the current bet. Others must call the new amount, re-raise or fold."],
+range:["Range","All the hands a player could have, given how they've played so far."],
+perceived:["Perceived range","The range of hands your opponents think you have, based on your own actions. Strong-looking play makes it narrow and strong; passive play keeps it wide."],
+reraise:["Re-raise (3-bet)","Raising after someone has already raised. Preflop the big blind counts as bet one and the first raise as bet two, so a re-raise is a 3-bet."],
+river:["River","The fifth and final community card, and the last betting round."],
+sb:["Small blind (SB)","The smaller forced bet, usually half the big blind, posted directly left of the button."],
+set:["Set","Three of a kind made with a pocket pair plus a matching board card. Made with one hole card and a paired board, it's called trips."],
+showdown:["Showdown","After the final betting round, remaining players reveal their hands and the best one wins. The last player to bet or raise shows first."],
+sidepot:["Side pot","A separate pot for bets an all-in player can't match. The all-in player can win only the main pot."],
+split:["Split pot","When hands tie exactly, the pot is shared equally."],
+stack:["Stack","The chips a player has in front of them."],
+street:["Street","One betting round: preflop, flop, turn or river."],
+tilt:["Tilt","Playing worse because of frustration or anger, often after a painful loss."],
+toppair:["Top pair","Pairing the highest card on the board. \"Top kicker\" means you also hold the best side card."],
+turn:["Turn","The fourth community card, and the third betting round."],
+utg:["Under the gun (UTG)","The first player to act before the flop, directly left of the big blind. The hardest seat to play."],
+valuebet:["Value bet","Betting a strong hand hoping a worse hand will call."],
+rebuy:["Rebuy","Buying more chips after losing some or all of your stack. Always allowed in cash games; only in some tournaments."],
+cashgame:["Cash game","A game played for the chips' real value. Blinds stay fixed and players can join, top up or leave at any time."],
+tournament:["Tournament","Everyone pays the same entry and gets the same chips. Blinds rise on a schedule, players are knocked out when their chips run out, and prizes go to the last players left."]
+};
+
+/* ---------- stepper ---------- */
+const NAMES=['You','Ava','Ben','Cara','Dan','Eve'];
+const HOLE=[['As','Kh'],['Qc','8d'],['7s','3d'],['Jd','Td'],['5c','2h'],['9h','9d']];
+const POS=['BTN','SB','BB','UTG','HJ','CO'];
+const WP=[[50,89],[10,69],[10,31],[50,11],[90,31],[90,69]],WT=[[50,67],[25,62],[25,38],[50,31],[75,38],[75,62]],WB=[[61,67],[25,70],[25,30],[41,26],[75,30],[75,70]];
+const NT=[[50,71],[34,61.5],[34,38.5],[50,29],[66,38.5],[66,61.5]],NP=[[50,92],[17,73],[17,27],[50,8],[83,27],[83,73]],NB=[[62,71],[34,68],[34,32],[38,29],[66,32],[66,68]];
+const FLOW=['Setup','Blinds','Deal','Preflop','Flop','Turn','River','Showdown','Hand 2'],STREETS=['Preflop','Flop','Turn','River'];
+const put=(s,i,to,say)=>{const p=s.p[i];const d=Math.min(to-p.bet,p.stack);p.stack-=d;p.bet+=d;p.say=say;s.act=i};
+const fold=(s,i)=>{s.p[i].folded=true;s.p[i].say='Fold';s.act=i};
+const chk=(s,i)=>{s.p[i].say='Check';s.act=i};
+const collect=s=>{s.p.forEach(p=>{s.pot+=p.bet;p.bet=0;if(!p.folded)p.say=''});s.act=-1};
+
+const S=[
+{st:'Setup',t:'Six players sit down',x:`<p>Each player buys in for a <b>stack</b> of 200 chips. Everything bet during a hand goes into the <b>pot</b> in the middle.</p><p>Sitting down and placing the button happen once, at the start of the game. After that, a poker game is simply one hand after another.</p><p>There are exactly two ways to win a pot: show the best hand at the end, or make every other player give up before then. That second way is why poker is a game of decisions, not just cards.</p>`,k:['stack','pot']},
+{st:'Setup',t:'The dealer button sets the order',x:`<p>The white <b>button</b> marks who is "dealer" this hand (Ava). In a casino a house dealer deals, but the button still decides the betting order, and it moves one seat clockwise after every hand.</p><p>Every seat gets a name based on its <b>position</b> relative to the button. You are in the cutoff. Acting later is an advantage because you see what others do first.</p>`,k:['button','position','utg','hijack','cutoff']},
+{st:'Blinds',t:'Hand 1 begins: the blinds',f:s=>{put(s,2,1,'SB 1');put(s,3,2,'BB 2');s.act=-1},x:`<p>Every hand starts the same way. Before any cards are dealt, the two players left of the button make forced bets. Ben posts the <b>small blind</b> of 1, Cara the <b>big blind</b> of 2. That's why this game is called "1/2".</p><p>Without blinds, everyone could wait for perfect cards. The blinds give each hand something worth fighting for. They rotate with the button, so everyone pays their share.</p>`,k:['blinds','sb','bb']},
+{st:'Deal',t:'Two hole cards each',f:s=>{s.p.forEach((p,i)=>p.cards=HOLE[i])},x:`<p>The dealer gives everyone two private <b>hole cards</b>, one at a time, starting with the small blind. Only you can see yours.</p><p>You hold A♠ K♥, nicknamed "Big Slick". It's one of the strongest starting hands. The betting round that follows, before any shared cards appear, is called <b>preflop</b>.</p><p>Tick "Show everyone's cards" below the table to peek at what the others hold.</p>`,k:['holecards','preflop']},
+{st:'Preflop',t:'Dan folds',f:s=>fold(s,4),x:`<p>Preflop, the <b>action</b> starts with the player left of the big blind: Dan, under the gun. Facing the big blind, he has three choices: <b>fold</b>, call 2, or raise.</p><p>With 5♣ 2♥, one of the weakest hands, Dan folds. His cards go into the muck and he's out until the next hand. Folding costs nothing because he hadn't put any chips in.</p>`,k:['action','fold']},
+{st:'Preflop',t:'Eve calls 2',f:s=>put(s,5,2,'Call 2'),x:`<p>Eve <b>calls</b>: she matches the big blind by putting in 2 chips. Calling the big blind before the flop without raising is called a <b>limp</b>.</p><p>Eve has a pair of nines and wants to see a flop cheaply, hoping to hit a third nine.</p>`,k:['call','limp']},
+{st:'Preflop',t:'You raise to 8',f:s=>put(s,0,8,'Raise to 8'),x:`<p>You <b>raise</b> to 8. In <b>No-Limit</b> you can raise any amount from the minimum up to all your chips. The <b>minimum raise</b> here would be to 4 (a raise must be at least the size of the last bet, 2).</p><p>A common size is 3 to 4 big blinds plus one more for each limper. Raising builds a bigger pot with your strong hand and often wins the blinds right away.</p>`,k:['raise','nolimit','minraise']},
+{st:'Preflop',t:'Ava and Ben fold',f:s=>{fold(s,1);fold(s,2)},x:`<p>Ava folds on the button. Ben folds the small blind; his 1 chip stays in the pot. Chips left behind by folded players are <b>dead money</b>: whoever wins the pot collects them.</p>`,k:['deadmoney']},
+{st:'Preflop',t:'Cara and Eve call',f:s=>{put(s,3,8,'Call 6');put(s,5,8,'Call 6')},x:`<p>Cara already had 2 in as the big blind, so she calls by adding 6 more. Eve adds 6 to her limp as well.</p><p>A betting round ends when everyone still in has put in the same amount. Each hand has up to four betting rounds, called <b>streets</b>: preflop, flop, turn and river. This was the first; three players continue to the flop.</p>`,k:['street']},
+{st:'Flop',t:'The flop: K♦ 9♣ 4♠',f:s=>{collect(s);s.board=['Kd','9c','4s']},x:`<p>Bets are pushed into the pot (25 chips). The dealer <b>burns</b> one card face down, then turns three cards face up: the <b>flop</b>. These <b>community cards</b> belong to everyone.</p><p>You've made <b>top pair</b>: a king matching the highest card on the <b>board</b>, with an ace <b>kicker</b>. A strong hand. But Eve has quietly made three nines.</p>`,k:['burn','flop','community','board','toppair','kicker']},
+{st:'Flop',t:'Check, check, you bet 15',f:s=>{chk(s,3);chk(s,5);put(s,0,15,'Bet 15')},x:`<p>After the flop, action starts with the first active player left of the button: Cara. She and Eve both <b>check</b> (pass without betting).</p><p>You <b>bet</b> 15. Because you raised preflop, this is a <b>continuation bet</b>. You also act last on this street, which means you're <b>in position</b>.</p>`,k:['check','bet','cbet','inposition']},
+{st:'Flop',t:'Cara folds, Eve calls',f:s=>{fold(s,3);put(s,5,15,'Call 15')},x:`<p>Cara had a straight draw that missed and folds. Eve just calls, hiding the strength of her set. Now you're <b>heads-up</b>: only two players left.</p>`,k:['headsup','draw']},
+{st:'Turn',t:'The turn: 7♥',f:s=>{collect(s);s.board.push('7h')},x:`<p>The pot is now 55. After another burn card comes the <b>turn</b>, the fourth community card. The 7♥ doesn't seem to change much.</p>`,k:['turn']},
+{st:'Turn',t:'Eve checks, you bet 35',f:s=>{chk(s,5);put(s,0,35,'Bet 35')},x:`<p>Eve checks again. You bet 35, about two-thirds of the pot, to get more chips in from worse kings and draws.</p><p>A bet like this, made because you think you have the best hand and want to be called, is a <b>value bet</b>.</p>`,k:['valuebet']},
+{st:'Turn',t:'Eve check-raises to 110',f:s=>put(s,5,110,'Raise to 110'),x:`<p>Eve raises to 110 after checking: a <b>check-raise</b>. Her raise is 75 more than your bet, which is well above the minimum.</p><p>This is a warning. A player who checked twice and suddenly raises big usually has a very strong hand. Think about her <b>range</b>: the hands she could have played this way.</p>`,k:['checkraise','range']},
+{st:'Turn',t:'You call',f:s=>put(s,0,110,'Call 110'),x:`<p>You call, adding 75. The pot grows to 275 and each of you has 67 left. Because both stacks are equal, your <b>effective stack</b> is 67.</p><p>Folding top pair with the best kicker is hard. Many players would call here; some would fold. Neither is a clear mistake.</p>`,k:['effective']},
+{st:'River',t:'The river: 2♣',f:s=>{collect(s);s.board.push('2c')},x:`<p>The <b>river</b> is the fifth and final community card. The 2♣ is a <b>brick</b>: it completes nothing.</p>`,k:['river','brick']},
+{st:'River',t:'Eve moves all-in',f:s=>put(s,5,67,'All-in 67'),x:`<p>Eve bets her last 67 chips: she's <b>all-in</b>. You can call or fold; there's nothing left to raise.</p>`,k:['allin']},
+{st:'River',t:'Your decision: pot odds',f:s=>put(s,0,67,'Call 67'),x:`<p>You must pay 67 to win the 342 already in the middle. After calling, the pot is 409, so you need to win just 67 ÷ 409 ≈ <b>16%</b> of the time to break even. Those are your <b>pot odds</b>.</p><p>If you think Eve bluffs or overplays a weaker king even one time in six, calling is right. You call.</p>`,k:['potodds','equity']},
+{st:'Showdown',t:'Showdown: three nines beat a pair',f:s=>{collect(s);s.p[5].reveal=true;s.p[0].reveal=true;s.used=['9c','Kd','7h'];s.winner=5;s.p[5].say='Three nines'; s.p[0].say='Pair of kings'},x:`<p>At the <b>showdown</b>, Eve made the last aggressive action, so she shows first: 9♥ 9♦. With the 9♣ on board she has a <b>set</b>: three of a kind.</p><p>Each player uses their <b>best five</b> cards. Eve: 9 9 9 K 7. You: K K A 9 7, one pair. Three of a kind beats one pair; the highlighted board cards are the ones Eve uses.</p>`,k:['showdown','set','bestfive']},
+{st:'Showdown',t:'Eve wins 409 chips',f:s=>{s.p[5].stack+=s.pot;s.pot=0;s.act=-1;s.p.forEach(p=>{p.say=''});s.p[5].say='Wins 409'},x:`<p>The dealer pushes the pot to Eve. You lost your stack, but it was a reasonable hand to play: strong hands sometimes run into stronger ones. You could <b>muck</b> your cards instead of showing them when you see you're beaten.</p><p>On this board, the best possible hand, <b>the nuts</b>, was three kings. Hand 1 is over. Press Next to see how the game carries on.</p>`,k:['muck','nuts']},
+{st:'Hand 2',t:'Hand 2 begins',f:s=>{s.pot=0;s.board=[];s.used=[];s.winner=-1;s.button=2;s.p.forEach(p=>{p.cards=[];p.say='';p.folded=false;p.reveal=false;p.bet=0});s.p[0].stack+=200;s.p[0].say='Rebuy 200';put(s,3,1,'SB 1');put(s,4,2,'BB 2');s.act=-1},x:`<p>The button moves one seat clockwise to Ben. Everyone's position shifts with it: Cara now posts the small blind, Dan the big blind, and you're in the hijack.</p><p>You lost your chips, so you <b>rebuy</b> for another 200. Then the same cycle runs again: blinds, deal, up to four streets of betting, showdown. A poker game is just hand after hand like this.</p><p>In a <b>cash game</b> the blinds stay the same and players come and go as they like. In a <b>tournament</b> the blinds rise over time and play goes on until one player has every chip.</p>`,k:['rebuy','cashgame','tournament']}
+];
+
+const fresh=()=>({p:NAMES.map(n=>({name:n,stack:200,bet:0,folded:false,cards:[],reveal:false,say:''})),pot:0,board:[],button:1,showPos:false,act:-1,used:[],winner:-1});
+const stateAt=i=>{const s=fresh();for(let j=0;j<=i;j++){if(j>=1)s.showPos=true;S[j].f&&S[j].f(s)}return s};
+let cur=0;
+const $=id=>document.getElementById(id);
+const tbl=$('tbl'),showAll=$('showAll');
+const keyLink=k=>`<a href="#g-${k}">${G[k][0]}</a>`;
+
+function tableHTML(s,all){
+  const nar=innerWidth<600,P=nar?NP:WP,BP=nar?NB:WB;
+  let h='<div class="felt"></div>',inBets=0;
+  s.p.forEach((p,k)=>{
+    const [x,y]=P[k],pos=s.showPos?POS[(k-s.button+6)%6]:'';
+    const vis=k===0||p.reveal||all;
+    const hc=(p.folded&&!all)?'':p.cards.map(c=>cd(vis?c:null,'sm')).join('');
+    h+=`<div class="seat ${p.folded?'out':''} ${s.act===k?'act':''} ${s.winner===k?'win':''}" style="left:${x}%;top:${y}%"><div class="nm">${p.name}${pos?`<em>${pos}</em>`:''}</div><div class="hc">${hc}</div><div class="stk">${p.stack} chips</div>${p.say?`<div class="say">${p.say}</div>`:''}</div>`;
+    if(p.bet){inBets+=p.bet;h+=`<div class="bet${nar&&k%3?(k>3?' r':' l'):''}" style="left:${(nar?NT:WT)[k][0]}%;top:${(nar?NT:WT)[k][1]}%"><span class="chip"></span>${p.bet}</div>`}
+  });
+  if(s.showPos){const [x,y]=BP[s.button];h+=`<div class="dbtn" style="left:${x}%;top:${y}%" title="Dealer button">D</div>`}
+  const brd=[0,1,2,3,4].map(j=>s.board[j]?cd(s.board[j],s.used.includes(s.board[j])?'hi':''):'<span class="cd slot"></span>').join('');
+  h+=`<div class="mid"><div class="pot">Pot ${s.pot}${inBets?` <small>+ ${inBets} in bets</small>`:''}</div><div class="brd">${brd}</div></div>`;
+  return h;
+}
+function draw(){
+  const s=stateAt(cur),st=S[cur],all=showAll.checked;
+  tbl.innerHTML=tableHTML(s,all);
+  $('tHint').textContent=all&&!s.p.some(p=>p.cards.length)?'(no cards dealt yet)':'';
+  const fi=FLOW.indexOf(st.st);
+  const inHand=fi>=1&&fi<=7,inSt=STREETS.includes(st.st);
+  $('flow').innerHTML=`<div class="g g1${fi===0?' on':''}"><span>Once</span></div><div class="g g2${inHand?' on':''}"><span>Hand 1</span></div><div class="g g9${fi===8?' on':''}"><span>Repeats</span></div><div class="g gst${inSt?' on':''}"><span class="lg">Streets: the four betting rounds</span><span class="sh">Streets</span></div>`+FLOW.map((f,i)=>`<button class="${i<fi?'done':i===fi?'on':''}" data-st="${f}" aria-label="Jump to ${f}"${i===fi?' aria-current="step"':''}><span></span>${f}</button>`).join('');
+  $('cnt').textContent=`${st.st}, step ${cur+1} of ${S.length}`;
+  $('stT').textContent=st.t;
+  $('stX').innerHTML=st.x;$('stT').parentNode.scrollTop=0;
+  $('stK').innerHTML=st.k.length?`<h4>New terms</h4><dl>${st.k.map(k=>`<dt>${keyLink(k)}</dt><dd>${G[k][1]}</dd>`).join('')}</dl>`:'';
+  $('prev').disabled=cur===0;$('next').disabled=cur===S.length-1;
+}
+const go=i=>{cur=Math.max(0,Math.min(S.length-1,i));draw()};
+$('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);$('reset').onclick=()=>go(0);
+showAll.onchange=()=>{draw();drawMini()};
+$('flow').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(S.findIndex(x=>x.st===b.dataset.st))});
+document.addEventListener('keydown',e=>{if(e.target.matches('input[type=search]'))return;if(e.key==='ArrowRight')go(cur+1);else if(e.key==='ArrowLeft')go(cur-1)});
+let wasNarrow=innerWidth<600;const onRs=()=>{const n=innerWidth<600;if(n!==wasNarrow){wasNarrow=n;draw();drawMini()}};addEventListener('resize',onRs);
+draw();
+
+/* ---------- rankings ---------- */
+const R=[
+['Royal flush','A-K-Q-J-10, all one suit. The best hand there is.',['As','Ks','Qs','Js','Ts'],'0.003%'],
+['Straight flush','Five cards in sequence, all one suit.',['9h','8h','7h','6h','5h'],'0.03%'],
+['Four of a kind','Four cards of one rank. English players call it quads; in Hungarian, Italian and Spanish the hand itself is called poker.',['Qc','Qd','Qh','Qs','4d'],'0.17%'],
+['Full house','Three of a kind plus a pair. Ranked by the three first: kings full of fours.',['Kh','Kd','Ks','4c','4h'],'2.6%'],
+['Flush','Any five cards of one suit. Compare the highest card, then the next.',['Ad','Jd','8d','6d','2d'],'3.0%'],
+['Straight','Five in sequence, mixed suits. Ace can be high (A-K-Q-J-10) or low (5-4-3-2-A), but can\'t wrap round (Q-K-A-2-3 isn\'t one).',['Tc','9d','8s','7h','6c'],'4.6%'],
+['Three of a kind','Three cards of one rank: a set or trips.',['7s','7h','7d','Kc','2s'],'4.8%'],
+['Two pair','Two different pairs. Higher pair compared first, then lower pair, then kicker.',['Jh','Jc','5s','5d','Ad'],'23.5%'],
+['One pair','Two cards of one rank, plus three kickers.',['Th','Ts','Ks','8c','3d'],'43.8%'],
+['High card','Nothing else; the highest card plays, then the next.',['Ah','Jd','9c','6s','3h'],'17.4%']];
+$('rlist').innerHTML=R.map((r,i)=>`<div class="ritem"><div class="n">${i+1}</div><div class="cards">${cards(r[2])}</div><div class="rt"><h3>${r[0]}</h3><p>${r[1]}</p></div><div class="fq" title="Chance with seven cards"><div><span style="width:${Math.max(1,parseFloat(r[3])/43.8*100)}%"></span></div>${r[3]}</div></div>`).join('');
+
+/* ---------- quiz ---------- */
+const Q=[
+{b:['Ah','Kc','7d','7s','2h'],a:['As','Qd'],c:['Kh','Kd'],ans:'b',w:'Player B has a full house, kings full of sevens (K K K 7 7). Player A has two pair, aces and sevens. A full house beats two pair.'},
+{b:['Qs','Js','8s','4s','2d'],a:['As','3c'],c:['Ks','Kh'],ans:'a',w:'With four spades on the board, one spade in hand makes a flush. Both have one, so the highest spade decides: A\'s ace-high flush beats B\'s king-high flush. B\'s pair of kings doesn\'t matter.'},
+{b:['Kd','9c','5s','3h','2d'],a:['Ks','Qh'],c:['Kc','Js'],ans:'a',w:'Both have a pair of kings with 9-5 from the board. The tie is broken by the kicker: A\'s queen beats B\'s jack.'},
+{b:['Tc','Jd','Qh','Ks','Ac'],a:['2h','2d'],c:['9s','9d'],ans:'s',w:'The board itself is the best possible straight, A-K-Q-J-10. Neither pair of hole cards improves on it, so both players "play the board" and split the pot.'},
+{b:['8c','8d','5h','5s','Kc'],a:['Ad','2s'],c:['Qh','Qs'],ans:'b',w:'You can only use five cards. B\'s best is Q Q 8 8 K (two pair, queens and eights). A\'s best is 8 8 5 5 A. Higher top pair wins, so B takes it.'},
+{b:['Ah','2c','3d','9s','Kc'],a:['4s','5h'],c:['Ac','Kd'],ans:'a',w:'A makes 5-4-3-2-A, a straight called "the wheel", with the ace playing low. A straight beats B\'s two pair, aces and kings.'}];
+let done=0,right=0;
+$('qgrid').innerHTML=Q.map((q,i)=>`<div class="q" data-i="${i}"><div class="lbl">Board</div><div class="cards">${cards(q.b)}</div><div class="hands"><div><div class="lbl">Player A</div><div class="cards">${cards(q.a)}</div></div><div><div class="lbl">Player B</div><div class="cards">${cards(q.c)}</div></div></div><div class="opts"><button data-v="a">A wins</button><button data-v="b">B wins</button><button data-v="s">Split</button></div><div class="why" hidden></div></div>`).join('');
+$('qgrid').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const box=b.closest('.q');if(box.dataset.done)return;
+  const q=Q[+box.dataset.i];box.dataset.done=1;done++;const ok=b.dataset.v===q.ans;if(ok)right++;
+  box.querySelectorAll('button').forEach(x=>{if(x.dataset.v===q.ans)x.classList.add('ok');else if(x===b)x.classList.add('no')});
+  const w=box.querySelector('.why');w.hidden=false;w.textContent=(ok?'Correct. ':'Not quite. ')+q.w;
+  $('score').textContent=`${done} of ${Q.length} answered, ${right} correct`;
+});
+
+/* ---------- omaha ---------- */
+const OB=['Ah','Kh','7h','4h','2c'],OH=['Qh','9c','8d','8s'];
+const OM={he:{bu:['Ah','Kh','7h','4h'],hu:['Qh'],t:'<b>Hold\'em reading: ace-high flush.</b> Your Q♥ plus the four hearts on the board. In Hold\'em you may use just one hole card.'},
+om:{bu:['Ah','Kh','7h'],hu:['8d','8s'],t:'<b>Omaha reading: only a pair of eights.</b> You must use exactly two hole cards, and you hold only one heart, so there is no flush. Best is 8♦ 8♠ with A K 7 from the board.'}};
+const omShow=m=>{const o=OM[m];$('omB').innerHTML=cards(OB,o.bu);$('omH').innerHTML=cards(OH,o.hu);$('omR').innerHTML=o.t;$('omHE').setAttribute('aria-pressed',m==='he');$('omO').setAttribute('aria-pressed',m==='om')};
+$('omHE').onclick=()=>omShow('he');$('omO').onclick=()=>omShow('om');omShow('he');
+
+$('cp').addEventListener('click',async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText('pip install maverick');b.textContent='Copied'}catch(_){b.textContent='Select and copy'}setTimeout(()=>b.textContent='Copy',1800)});
+
+/* ---------- tips ---------- */
+const T=[
+{t:'Play fewer hands',go:4,x:`<p>Most beginners play far too many hands. Folding most of them before the flop is normal and correct, not timid.</p><p>A sensible starting point: play pairs, two high cards (A-K, A-Q, K-Q and similar) and suited aces, and fold the rest, especially from early seats. You can widen this as you learn.</p>`},
+{t:'Respect position',go:1,x:`<p>Play tighter in early seats (under the gun) and looser near the button. Acting last after the flop means you see what everyone else does before you decide.</p><p>That information lets you bet when others show weakness, take free cards, and fold cheaply when someone shows strength. The same hand is worth more on the button than under the gun.</p>`},
+{t:'Raise rather than limp',go:6,x:`<p>When you're first into a pot, raise instead of just calling the big blind. A raise gives you two ways to win: holding the best cards, or everyone folding.</p><p>Limping lets the blinds see a flop cheaply and tells the table your hand is only medium.</p>`},
+{t:'Count the pot',go:18,x:`<p>Before calling, compare the price with the pot. Divide your call by what the pot will be after you call: that's the share of the time you need to win to break even.</p><p>Calling 25 into a pot that becomes 100 needs 25%. If you think you win more often than that, call. Pot odds turn guesses into decisions.</p>`},
+{t:'Put opponents on a range',go:14,x:`<p>Don't try to guess one exact hand. Think of every hand a player could hold given their seat and actions so far, and narrow that list street by street. Each action can only remove hands from the list.</p><ul><li><b>Bets and raises</b> narrow it most, toward strong hands plus some bluffs. Big raises leave few medium hands in between.</li><li><b>Calls</b> usually remove the weakest hands (they'd have folded) and often the strongest (they'd have raised), leaving the middle.</li><li><b>Checks</b> often remove the strongest hands, which would have bet for value. A range like that is "capped", which makes it a target.</li></ul><p>Watch for traps: some players slow-play monsters by just calling. In the example hand, Eve's limp and calls looked like a medium hand, but she held three nines. Her turn check-raise then narrowed her range to sets, two pair and the odd bluff.</p>`},
+{t:'Know your perceived range',go:10,x:`<p>Your opponents are reading you the same way. Ask what your actions so far represent: a preflop raise followed by bets on every street looks strong; checking back looks weak.</p><p>A bluff works when your line tells a believable story. A value bet gets paid when your range still contains plenty of weaker hands, so don't make every strong hand look obvious.</p>`},
+{t:'Listen to big raises',go:17,x:`<p>A check-raise or a large river bet from a cautious player usually means a strong hand. Against players who rarely bluff, folding a good but not great hand, like top pair, is often right.</p><p>Against players who bluff a lot, the same bet means less. Pay attention to who is betting, not just how much.</p>`},
+{t:"Pick stakes you won't miss",go:20,x:`<p>Even good decisions lose sometimes. In the example hand you played top pair with the best kicker reasonably and still lost your whole stack. Swings like that are part of the game, so only play with money you can afford to lose.</p><p>If you're frustrated and start playing hands you'd normally fold, you're on <b>tilt</b>. Take a break.</p>`}];
+let tipI=0,tipStep=0;
+const tabs=()=>T.map((t,i)=>`<button role="tab" id="tt${i}" aria-selected="${i===tipI}" aria-controls="tpx" data-i="${i}">${t.t}</button>`);
+const textCard=()=>{const t=T[tipI];return `<div class="tx" id="tpx" role="tabpanel" aria-labelledby="tt${tipI}"><h3>${t.t}</h3>${t.x}</div>`};
+const miniCard=()=>`<div class="mini"><div class="mhead"><span id="mcap"></span><span class="mctl"><button class="btn sm" data-m="-1">Previous step</button><button class="btn sm pri" data-m="1">Next step</button></span></div><div class="tbl" id="mtbl" aria-label="Example hand at this moment"></div></div>`;
+function drawTips(){
+  const narrow=innerWidth<=760,b=tabs();
+  $('tl').innerHTML=narrow
+    ?b.map((x,i)=>x+(i===tipI?`<div class="tp">${textCard()}${miniCard()}</div>`:'')).join('')
+    :`<div class="tlist" role="tablist" aria-orientation="vertical">${b.join('')}</div>${textCard()}<div class="tm">${miniCard()}</div>`;
+  drawMini();
+}
+function drawMini(){const m=document.getElementById('mtbl');if(!m)return;m.innerHTML=tableHTML(stateAt(tipStep),showAll.checked);$('mcap').textContent=`Step ${tipStep+1} of ${S.length}: ${S[tipStep].t}`;const bs=document.querySelectorAll('[data-m]');bs[0].disabled=tipStep===0;bs[1].disabled=tipStep===S.length-1}
+const pick=i=>{tipI=(i+T.length)%T.length;tipStep=T[tipI].go;drawTips();$('tt'+tipI).focus()};
+$('tl').addEventListener('click',e=>{
+  const m=e.target.closest('[data-m]');if(m){tipStep=Math.max(0,Math.min(S.length-1,tipStep+ +m.dataset.m));drawMini();return}
+  const b=e.target.closest('[role=tab]');if(b)pick(+b.dataset.i);
+});
+$('tl').addEventListener('keydown',e=>{if(!e.target.matches('[role=tab]'))return;const d={ArrowDown:1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();pick(tipI+d)});
+tipStep=T[0].go;
+let tipNarrow=innerWidth<=760;addEventListener('resize',()=>{const n=innerWidth<=760;if(n!==tipNarrow){tipNarrow=n;drawTips()}});
+drawTips();
+/* ---------- glossary ---------- */
+const keys=Object.keys(G).sort((a,b)=>G[a][0].localeCompare(G[b][0]));
+$('glo').innerHTML=keys.map(k=>`<div id="g-${k}"><dt>${G[k][0]}</dt><dd>${G[k][1]}</dd></div>`).join('');
+$('gs').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();let n=0;
+  keys.forEach(k=>{const el=$('g-'+k);const hit=!q||(G[k][0]+' '+G[k][1]).toLowerCase().includes(q);el.hidden=!hit;if(hit)n++});
+  $('gEmpty').hidden=n>0});
+}
+</script>
+</body>
+</html>
