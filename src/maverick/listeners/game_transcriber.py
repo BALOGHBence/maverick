@@ -24,6 +24,15 @@ class GameTranscriber:
     ----------
     game : Game, optional
         If provided, the transcriber subscribes to the game immediately.
+    show_hole_cards : bool, optional
+        If ``True``, every player's hole cards are logged as soon as they are
+        dealt, not only the ones revealed at showdown. Default is ``False``.
+
+        .. warning::
+
+           A transcript with all hole cards contains hidden information. Don't
+           give it to a player, for example as the game history in an LLM
+           prompt, while the game is running.
 
     Examples
     --------
@@ -34,8 +43,9 @@ class GameTranscriber:
         print(transcriber.history)
     """
 
-    def __init__(self, game: Game | None = None):
+    def __init__(self, game: Game | None = None, *, show_hole_cards: bool = False):
         self.game = game
+        self.show_hole_cards = show_hole_cards
         self.events = []
         self.max_line_length = 80
         self.event_dump = []
@@ -99,6 +109,16 @@ class GameTranscriber:
             )
         )
 
+        self.events.append("")
+
+    def _log_hole_cards(self, game: Game) -> None:
+        self.events.append("Hole cards:")
+        for player in game.state.players:
+            holding = player.state.holding
+            if holding is None:
+                continue
+            cards = [card.code() for card in holding.cards]
+            self.events.append(f"    {player.name}: {cards}")
         self.events.append("")
 
     def _log_section_header(
@@ -176,6 +196,10 @@ class GameTranscriber:
                 for player in game.state.players:
                     self.events.append(f"    {player.name}: {player.state.stack}")
                 self.events.append("")
+
+            case GameEventType.HOLE_CARDS_DEALT:
+                if self.show_hole_cards:
+                    self._log_hole_cards(game)
 
             case GameEventType.BETTING_ROUND_STARTED:
                 street_name = game.state.street.name

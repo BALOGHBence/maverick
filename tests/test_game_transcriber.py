@@ -2,7 +2,7 @@
 
 import unittest
 
-from maverick import Game, ActionType, Player, PlayerAction, PlayerState
+from maverick import Game, GameEventType, ActionType, Player, PlayerAction, PlayerState
 from maverick.listeners.game_transcriber import GameTranscriber
 
 
@@ -170,6 +170,88 @@ class TestGameTranscriberStacks(unittest.TestCase):
         game.add_player(MockPlayer(uid="p2", name="Bob"), state=PlayerState(stack=500))
         game.start()
         self.assertIn("[Alice] folds. Remaining stack: 490.", transcriber.history)
+
+
+class TestGameTranscriberHoleCards(unittest.TestCase):
+    @staticmethod
+    def _record_holdings(game):
+        """Record each hand's holdings, by player name, when they are dealt."""
+        hands = []
+
+        def record(event, game):
+            hands.append({p.name: p.state.holding for p in game.state.players})
+
+        game.subscribe(GameEventType.HOLE_CARDS_DEALT, record)
+        return hands
+
+    @staticmethod
+    def _hole_card_blocks(history):
+        """Return the player lines under each "Hole cards:" heading."""
+        lines = history.splitlines()
+        blocks = []
+        for i, line in enumerate(lines):
+            if line == "Hole cards:":
+                block = []
+                for entry in lines[i + 1 :]:
+                    if not entry.strip():
+                        break
+                    block.append(entry)
+                blocks.append(block)
+        return blocks
+
+    def test_hole_cards_hidden_by_default(self):
+        game, _, _ = _make_game()
+        transcriber = GameTranscriber(game)
+        game.start()
+        self.assertFalse(transcriber.show_hole_cards)
+        self.assertNotIn("Hole cards:", transcriber.history)
+
+    def test_hole_cards_shown_when_enabled(self):
+        game, _, _ = _make_game()
+        hands = self._record_holdings(game)
+        transcriber = GameTranscriber(game, show_hole_cards=True)
+        game.start()
+
+        [block] = self._hole_card_blocks(transcriber.history)
+        expected = [
+            f"    {name}: {[card.code() for card in holding.cards]}"
+            for name, holding in hands[0].items()
+        ]
+        self.assertEqual(block, expected)
+
+    def test_hole_cards_logged_once_per_hand(self):
+        game, _, _ = _make_game(max_hands=3)
+        transcriber = GameTranscriber(game, show_hole_cards=True)
+        game.start()
+        self.assertEqual(len(self._hole_card_blocks(transcriber.history)), 3)
+
+    def test_players_without_cards_are_left_out(self):
+        # Alice goes all in and Bob calls. With this seed Bob wins, so Alice is
+        # eliminated after the first hand and gets no cards in the next ones.
+        game = Game(small_blind=10, big_blind=20, max_hands=3, seed=2)
+        game.add_player(
+            MockPlayer(uid="p1", name="Alice", actions=[(ActionType.ALL_IN, None)]),
+            state=PlayerState(stack=100),
+        )
+        game.add_player(
+            MockPlayer(uid="p2", name="Bob", actions=[(ActionType.CALL, None)]),
+            state=PlayerState(stack=100),
+        )
+        game.add_player(MockPlayer(uid="p3", name="Carol"), state=PlayerState(stack=500))
+        hands = self._record_holdings(game)
+        transcriber = GameTranscriber(game, show_hole_cards=True)
+        game.start()
+
+        blocks = self._hole_card_blocks(transcriber.history)
+        self.assertEqual(len(blocks), len(hands))
+        self.assertTrue(
+            any(None in hand.values() for hand in hands),
+            "the scenario should eliminate a player; pick another seed",
+        )
+        for hand, block in zip(hands, blocks):
+            listed = {line.split(":")[0].strip() for line in block}
+            dealt = {name for name, holding in hand.items() if holding is not None}
+            self.assertEqual(listed, dealt)
 
 
 class TestGameTranscriberSectionHeaders(unittest.TestCase):

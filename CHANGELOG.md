@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added "Poker, step by step", an interactive beginner's guide to No-Limit Texas Hold'em, served with GitHub Pages from the `pages/` folder. A new workflow deploys it whenever it changes on `main`.
 - Linked the interactive poker guide from the README, the main page of the documentation and the Poker Fundamentals page.
 - Added `maverick.utils.get_builtin_players()`, which returns the player classes that ship with Maverick, keyed by class name. Player classes defined outside the `maverick` package are left out.
+- Added the `show_hole_cards` option to `GameTranscriber`. With `GameTranscriber(game, show_hole_cards=True)`, the transcript lists every player's hole cards when they are dealt, not only the ones revealed at showdown. It is off by default, because such a transcript contains hidden information.
 
 ### Fixed
 
