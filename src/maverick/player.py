@@ -113,6 +113,9 @@ class Player(metaclass=PlayerMeta):
         A class is registered under a uid only if it sets ``cls_uid`` in its own
         body. A subclass that inherits ``cls_uid`` from its parent is not
         registered under the parent's uid.
+
+        .. versionchanged:: 0.9.0
+            Subclasses no longer take the place of their parent class.
         """
         return _uid_registry.get(uid)
 

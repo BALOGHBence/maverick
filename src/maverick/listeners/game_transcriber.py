@@ -36,6 +36,8 @@ class GameTranscriber:
            give it to a player, for example as the game history in an LLM
            prompt, while the game is running.
 
+        .. versionadded:: 0.9.0
+
     Examples
     --------
     .. code-block:: python

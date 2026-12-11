@@ -26,6 +26,8 @@ def get_builtin_players() -> dict[str, type["Player"]]:
     The built-in players are imported first, so the result is complete even if
     :mod:`maverick.players` has not been imported yet.
 
+    .. versionadded:: 0.9.0
+
     Returns
     -------
     dict[str, type[Player]]
