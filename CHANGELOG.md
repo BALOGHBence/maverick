@@ -7,10 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026.12.11
+
 ### Added
 
 - Added "Poker, step by step", an interactive beginner's guide to No-Limit Texas Hold'em, served with GitHub Pages from the `pages/` folder. A new workflow deploys it whenever it changes on `main`.
 - Linked the interactive poker guide from the README, the main page of the documentation and the Poker Fundamentals page.
+- Added `maverick.utils.get_builtin_players()`, which returns the player classes that ship with Maverick, keyed by class name. Player classes defined outside the `maverick` package are left out.
+- Added the `show_hole_cards` option to `GameTranscriber`. With `GameTranscriber(game, show_hole_cards=True)`, the transcript lists every player's hole cards when they are dealt, not only the ones revealed at showdown. It is off by default, because such a transcript contains hidden information.
+
+### Fixed
+
+- A subclass of a player class no longer takes its parent's place in `Player.get_by_uid()`. Before, `class MyBot(CallBot)` inherited `CallBot.cls_uid` and `Player.get_by_uid(CallBot.cls_uid)` returned `MyBot`. Now a class is registered under a uid only if it sets `cls_uid` itself.
+- Player classes with the same name in different modules no longer replace each other in the internal player registry.
+- `GameTranscriber` now reports each player's current stack after every action. Before, it always showed the stack the player had when the transcriber started listening.
+- `GameTranscriber` no longer fails on players added to the game after it started listening.
+- `GameTranscriber` now logs all-in actions, with the player's total bet on the street. Before, an all-in was left out of the transcript.
+- `Game.start()` now raises a `ValueError` naming the players without chips. Before, the game crashed with a `TypeError` while assigning the blinds.
 
 ## [0.8.0] - 2026.11.21
 

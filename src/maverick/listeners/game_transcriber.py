@@ -1,8 +1,11 @@
+from typing import assert_never
+
 from maverick import (
     Game,
     GameEvent,
     GameEventType,
     PlayerAction,
+    PlayerSnapshot,
     ActionType,
 )
 
@@ -23,6 +26,17 @@ class GameTranscriber:
     ----------
     game : Game, optional
         If provided, the transcriber subscribes to the game immediately.
+    show_hole_cards : bool, optional
+        If ``True``, every player's hole cards are logged as soon as they are
+        dealt, not only the ones revealed at showdown. Default is ``False``.
+
+        .. warning::
+
+           A transcript with all hole cards contains hidden information. Don't
+           give it to a player, for example as the game history in an LLM
+           prompt, while the game is running.
+
+        .. versionadded:: 0.9.0
 
     Examples
     --------
@@ -33,10 +47,10 @@ class GameTranscriber:
         print(transcriber.history)
     """
 
-    def __init__(self, game: Game | None = None):
+    def __init__(self, game: Game | None = None, *, show_hole_cards: bool = False):
         self.game = game
+        self.show_hole_cards = show_hole_cards
         self.events = []
-        self.uid_to_player = {}
         self.max_line_length = 80
         self.event_dump = []
 
@@ -58,14 +72,22 @@ class GameTranscriber:
 
         self.game = game
         self._subscribe_to_events()
-        self._register_players()
 
     def _subscribe_to_events(self) -> None:
         for event_type in GameEventType:
             self.game.subscribe(event_type, self._handle_event)
 
-    def _register_players(self) -> None:
-        self.uid_to_player = {player.uid: player for player in self.game.state.players}
+    @staticmethod
+    def _get_player(game: Game, uid: str) -> PlayerSnapshot:
+        """Return the current snapshot of the player with *uid*.
+
+        Snapshots are immutable and replaced on every state change, so they
+        must be looked up from the live state rather than cached.
+        """
+        for player in game.state.players:
+            if player.uid == uid:
+                return player
+        raise KeyError(f"No player with uid {uid!r} in the game state.")
 
     @property
     def history(self) -> str:
@@ -91,6 +113,16 @@ class GameTranscriber:
             )
         )
 
+        self.events.append("")
+
+    def _log_hole_cards(self, game: Game) -> None:
+        self.events.append("Hole cards:")
+        for player in game.state.players:
+            holding = player.state.holding
+            if holding is None:
+                continue
+            cards = [card.code() for card in holding.cards]
+            self.events.append(f"    {player.name}: {cards}")
         self.events.append("")
 
     def _log_section_header(
@@ -157,7 +189,7 @@ class GameTranscriber:
                     big_blind_seat, active_uids=active_uids
                 )
                 utg_player_uid = game.table[utg_position]
-                utg_player = self.uid_to_player[utg_player_uid]
+                utg_player = self._get_player(game, utg_player_uid)
                 self.events.append(f"{utg_player.name} is under the gun.")
 
                 self.events.append("")
@@ -169,6 +201,10 @@ class GameTranscriber:
                     self.events.append(f"    {player.name}: {player.state.stack}")
                 self.events.append("")
 
+            case GameEventType.HOLE_CARDS_DEALT:
+                if self.show_hole_cards:
+                    self._log_hole_cards(game)
+
             case GameEventType.BETTING_ROUND_STARTED:
                 street_name = game.state.street.name
                 self._log_section_header(
@@ -179,7 +215,7 @@ class GameTranscriber:
             case GameEventType.PLAYER_ACTION_TAKEN:
                 action: PlayerAction = event.action
                 player_uid = event.player_uid
-                player = self.uid_to_player[player_uid]
+                player = self._get_player(game, player_uid)
                 current_bet = game.state.current_bet
                 current_pot = game.state.pot
                 last_raise_size = game.state.last_raise_size
@@ -205,6 +241,15 @@ class GameTranscriber:
                         self.events.append(
                             f"[{player.name}] bets {action.amount}. Remaining stack: {player.state.stack}."
                         )
+                    case ActionType.ALL_IN:
+                        # The event carries the action as the player sent it, so
+                        # its amount may be unset: report the bet from the state.
+                        self.events.append(
+                            f"[{player.name}] goes all in for a total bet of "
+                            f"{player.state.current_bet}. Remaining stack: {player.state.stack}."
+                        )
+                    case _:  # pragma: no cover
+                        assert_never(action.action_type)
 
                 self.events.append(
                     (
@@ -230,7 +275,7 @@ class GameTranscriber:
 
             case GameEventType.PLAYER_CARDS_REVEALED:
                 player_uid = event.player_uid
-                player = self.uid_to_player[player_uid]
+                player = self._get_player(game, player_uid)
                 payload = event.payload
                 self.events.append(
                     (
@@ -249,13 +294,13 @@ class GameTranscriber:
 
             case GameEventType.POT_WON:
                 player_uid = event.player_uid
-                player = self.uid_to_player[player_uid]
+                player = self._get_player(game, player_uid)
                 amount = event.payload.get("amount", 0)
                 self.events.append(f"{player.name} wins {amount}.")
 
             case GameEventType.PLAYER_ELIMINATED:
                 player_uid = event.player_uid
-                player = self.uid_to_player[player_uid]
+                player = self._get_player(game, player_uid)
                 self.events.append(f"{player.name} has been eliminated from the game.")
 
             case GameEventType.HAND_ENDED:

@@ -26,9 +26,12 @@ class PlayerMeta(ABCMeta):
     def __new__(metaclass, name, bases, namespace, *args, **kwargs):
         cls = super().__new__(metaclass, name, bases, namespace, *args, **kwargs)
         if not ABC in bases and getattr(cls, "register", True):
-            registered_players[cls.__name__] = cls
-            # Register by cls_uid if it exists
-            cls_uid = getattr(cls, "cls_uid", None)
+            # Keyed by the fully qualified name, so classes with the same name in
+            # different modules don't replace each other.
+            registered_players[f"{cls.__module__}.{cls.__qualname__}"] = cls
+            # Register by cls_uid only if the class defines one itself. A subclass
+            # inherits its parent's cls_uid and must not take the parent's place.
+            cls_uid = namespace.get("cls_uid")
             if cls_uid is not None:
                 _uid_registry[cls_uid] = cls
         return cls
@@ -104,6 +107,15 @@ class Player(metaclass=PlayerMeta):
         -------
         Optional[type[Player]]
             The player class with the given uid, or None if not found.
+
+        Notes
+        -----
+        A class is registered under a uid only if it sets ``cls_uid`` in its own
+        body. A subclass that inherits ``cls_uid`` from its parent is not
+        registered under the parent's uid.
+
+        .. versionchanged:: 0.9.0
+            Subclasses no longer take the place of their parent class.
         """
         return _uid_registry.get(uid)
 
