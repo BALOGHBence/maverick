@@ -1,3 +1,5 @@
+from typing import assert_never
+
 from maverick import (
     Game,
     GameEvent,
@@ -244,6 +246,8 @@ class GameTranscriber:
                             f"[{player.name}] goes all in for a total bet of "
                             f"{player.state.current_bet}. Remaining stack: {player.state.stack}."
                         )
+                    case _:  # pragma: no cover
+                        assert_never(action.action_type)
 
                 self.events.append(
                     (

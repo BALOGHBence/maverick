@@ -30,10 +30,13 @@ total bet on the street.
 - `src/maverick/listeners/game_transcriber.py`: `GameTranscriber.__init__` takes
   `show_hole_cards: bool = False`. On `HOLE_CARDS_DEALT`, `_log_hole_cards()` writes the
   cards of every player with a holding. Eliminated players get no cards and are left out.
-  The `match` on the action type gains an `ALL_IN` case, which had no branch before.
+  The `match` on the action type gains an `ALL_IN` case, which had no branch before, and
+  an exhaustive `case _` with `assert_never`, so a new `ActionType` is caught by type
+  checkers and the `ALL_IN` case has no untaken fall-through branch.
 - `tests/test_game_transcriber.py`: the cards are hidden by default, match the dealt
   cards when enabled, appear once per hand, and are not listed for eliminated players.
-  An all-in is logged with the total bet and the empty stack.
+  An all-in is logged with the total bet and the empty stack, and a bet, which no test
+  covered before.
 
 ### Design decisions and alternatives considered
 

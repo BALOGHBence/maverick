@@ -150,6 +150,15 @@ class TestGameTranscriberActions(unittest.TestCase):
         )
         self.assertIn("SHOWDOWN", history)
 
+    def test_bet_action_logged(self):
+        # Heads-up: Alice (button, small blind) calls and Bob checks pre-flop.
+        # Bob acts first on the flop and bets 40 into a pot of 40.
+        history = self._run(
+            p1_actions=[(ActionType.CALL, None), (ActionType.FOLD, None)],
+            p2_actions=[(ActionType.CHECK, None), (ActionType.BET, 40)],
+        )
+        self.assertIn("[Bob] bets 40. Remaining stack: 440.", history)
+
     def test_all_in_action_logged(self):
         # Alice posts the small blind (10) and then shoves the rest of her
         # 500 chips, so her total bet on the street is 500.
