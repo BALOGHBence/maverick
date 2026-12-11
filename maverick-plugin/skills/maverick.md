@@ -1,6 +1,6 @@
 ---
 name: maverick
-description: General-purpose guide for writing code with the Maverick poker library — custom players, game setup, seeding, player isolation in worker processes, player state export/import, events and subscriptions, built-in listeners, game histories, and saving, replaying, loading and resuming games. Auto-invoked when the user wants to write, run, or debug code that uses Maverick.
+description: General-purpose guide for writing code with the Maverick poker library — custom players, built-in bots, game setup, seeding, player isolation in worker processes, player state export/import, events and subscriptions, built-in listeners, game histories, and saving, replaying, loading and resuming games. Auto-invoked when the user wants to write, run, or debug code that uses Maverick.
 ---
 
 You are writing code that uses the Maverick poker library (Python >= 3.12). It is published on PyPI as `maverick`: install it with `pip install maverick` (or `uv add maverick`) and import it as `import maverick`.
@@ -13,7 +13,7 @@ Subclass `maverick.Player` (or duck-type `maverick.PlayerLike`: needs `uid: str`
 from maverick import Player, PlayerAction, PlayerView, ActionType
 
 class MyBot(Player):
-    cls_uid = "…32-char hex…"  # optional: stable id for Player.get_by_uid()
+    cls_uid = "…32-char hex…"  # optional: stable id for Player.get_by_uid(); not inherited by subclasses
 
     def decide_action(
         self,
@@ -48,7 +48,8 @@ Contract rules:
   - `maverick.utils.estimate_holding_strength(private, community_cards=..., n_simulations=..., n_private=..., n_players=...)` → win probability via Monte Carlo (slow; keep `n_simulations` modest). Same via `Holding.estimate_strength(...)`.
   - Pass `n_private=game.rules.showdown.hole_cards_required` so Omaha (2) is evaluated correctly.
   - Cards: `Card(suit=Suit.HEARTS, rank=Rank.ACE)`, `card.code()` → `"Ah"`; `Deck.build().shuffle().deal(n)`.
-- Built-in bots in `maverick.players`: `FoldBot`, `CallBot`, `AggressiveBot`, plus archetypes (`TightAggressiveBot`, `LooseAggressiveBot`, `TightPassiveBot`, `LoosePassiveBot`, `ManiacBot`, `TiltedBot`, `BullyBot`, `GrinderBot`, `GTOBot`, `SharkBot`, `FishBot`, `ABCBot`, `HeroCallerBot`, `ScaredMoneyBot`, `WhaleBot`).
+- Built-in bots in `maverick.players`: `FoldBot`, `CallBot`, `AggressiveBot`, plus archetypes (`TightAggressiveBot`, `LooseAggressiveBot`, `TightPassiveBot`, `LoosePassiveBot`, `ManiacBot`, `TiltedBot`, `BullyBot`, `GrinderBot`, `GTOBot`, `SharkBot`, `FishBot`, `ABCBot`, `HeroCallerBot`, `ScaredMoneyBot`, `WhaleBot`). `maverick.utils.get_builtin_players()` returns all of them as `{class name: class}` (only classes defined in the `maverick` package), e.g. to pick opponents by name.
+- `Player.get_by_uid(uid)` returns the class registered under a `cls_uid`. A class is registered only if it sets `cls_uid` in its own body: a subclass of `CallBot` that doesn't set one is not found under `CallBot.cls_uid`.
 
 ## 2. Betting semantics
 
@@ -92,7 +93,7 @@ for s in game.state.players:  # includes eliminated players
 
 - `Game(...)` keyword args: `small_blind`, `big_blind`, `ante`, `min_players=2`, `max_players`, `max_hands=1000`, `exc_handling_mode="log" | "raise"` (raise = handler exceptions propagate), `log_events=True`, `rules: PokerRules | None`, `first_button_position: int | None` (drawn by card draw if `None`), `seed: int | None`, `player_isolation: "none" | "process" | None` and `decision_timeout: float | None` (section 8), `save_dir: str | PathLike | None` (section 9).
 - `Game` is a context manager (`with Game(...) as game:`); leaving it, or `game.close()`, stops isolated players' worker processes. Use it whenever isolation might be on.
-- Without a `state`, a player gets a stack of **0** — always pass `PlayerState(stack=...)` (or a dict).
+- Without a `state`, a player gets a stack of **0** — always pass `PlayerState(stack=...)` (or a dict). `start()` raises `ValueError` naming any player without chips.
 - Always set a sensible `max_hands`, especially with passive bots like `FoldBot`, or games run for a long time.
 - `game.state.players` keeps eliminated players (`state_type=ELIMINATED`, `stack=0`); use `game.state.get_non_eliminated_players()` / `get_active_players()` to filter.
 - `game.game_uid` is `None` before `start()` and gets a new value on every start — use it to tell sessions apart. A game continued with `Game.load` keeps its UID.
@@ -166,8 +167,9 @@ The event is a snapshot of *what* happened; for the table context read `game.sta
 
 Both take an optional `game` in the constructor, or attach later with `.listen(game)`. Attach **after** adding players and **before** `start()`.
 
-- **`GameTranscriber(game)`** — subscribes to all events and builds a human-readable transcript.
-  - `.history` → `str` transcript (blinds, positions, every action with pot/bet, street summaries, showdown, winners, eliminations).
+- **`GameTranscriber(game, show_hole_cards=False)`** — subscribes to all events and builds a human-readable transcript.
+  - `.history` → `str` transcript (blinds, positions, every action including all-ins with the player's current stack and the pot/bet, street summaries, showdown, winners, eliminations).
+  - By default only hole cards revealed at showdown appear. `show_hole_cards=True` (keyword-only) also lists every player's hole cards when they are dealt — use it for debugging and post-game analysis only, since the transcript then holds hidden information.
   - `.event_dump` → `list[dict]` of `event.model_dump(mode="json")`.
 - **`GameStateCollector(game, event_types=None)`** — appends `game.state.model_dump(mode="json")` plus `ts` and `event_uid` to `.states` on each event (all types if `event_types` is `None`; raises `TypeError` for non-`GameEventType` entries).
 
@@ -192,7 +194,7 @@ df = pd.DataFrame(transcriber.event_dump)  # tabular; enum columns are ints
 df["type_name"] = df["type"].map({e.value: e.name for e in GameEventType})
 ```
 
-Inside `decide_action`, read past events from `game.history` (the player's redacted history, see below). Don't hand a transcriber or collector to a player: they hold the full `Game`, which would leak hidden information.
+Inside `decide_action`, read past events from `game.history` (the player's redacted history, see below). Don't hand a transcriber or collector to a player: they hold the full `Game`, which would leak hidden information. Never put a `show_hole_cards=True` transcript into a player's prompt while the game is running.
 
 **Without `GameTranscriber`:**
 - `game.history` → `list[GameEvent]` of every emitted event, in order; always recorded, no setup needed.
@@ -304,3 +306,5 @@ game.start()  # emits GAME_RESUMED, then continues from the end of the last comp
 ## 10. When this is not enough
 
 If the question cannot be answered from this skill alone, use the **maverick-docs** skill from this plugin, which looks up the answer in the online documentation at https://pymaverick.readthedocs.io/en/latest/.
+
+For an introduction to the rules of No-Limit Texas Hold'em itself, point the user to the interactive guide "Poker, step by step" at https://baloghbence.github.io/maverick/.
