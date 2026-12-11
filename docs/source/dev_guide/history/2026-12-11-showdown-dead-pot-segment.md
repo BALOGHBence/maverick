@@ -10,7 +10,7 @@ myst:
 |---|---|
 | **Date** | 2026-12-11 |
 | **PR / Issues** | #125, #124 |
-| **Version** | Unreleased |
+| **Version** | 0.10.0 |
 | **Breaking** | No |
 
 ## Summary
