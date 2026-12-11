@@ -2249,18 +2249,20 @@ class Game:
                     p for p in segment_contributors if p.uid in players_in_hand_ids
                 ]
 
-                if not eligible:  # pragma: no cover
-                    # should never happen in a sane game, but don't crash silently
-                    raise RuntimeError("No eligible players for a pot segment.")
-
                 # Deduct distributed segment from pot
                 self._update_state(pot=self.state.pot - segment_amount)
 
                 if len(segment_contributors) == 1:
-                    # uncalled top layer -> refund to that one contributor
+                    # uncalled top layer -> refund to that one contributor, even
+                    # if they folded
                     lone = segment_contributors[0]
                     awards[lone.uid] += segment_amount
                     continue
+
+                if not eligible:
+                    # only folded players paid into this layer: it is dead money
+                    # for the best hand still in the pot
+                    eligible = list(players_in_hand)
 
                 # determine winners among eligible for THIS segment
                 best = max(score_by_id[p.uid] for p in eligible)
