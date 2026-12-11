@@ -1109,6 +1109,14 @@ class Game:
 
         .. versionchanged:: 0.8.0
             Continues a loaded game, after emitting a ``GAME_RESUMED`` event.
+
+        .. versionchanged:: 0.9.0
+            Raises a ``ValueError`` if a player has no chips.
+
+        Raises
+        ------
+        ValueError
+            If a player has no chips when a new game starts.
         """
         if self._resuming:
             self._resuming = False
