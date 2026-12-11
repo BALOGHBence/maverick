@@ -2006,17 +2006,30 @@ class Game:
             if call_amount > 0 and player.state.stack > 0:
                 actions.append(ActionType.CALL)
 
-        if self.state.current_bet == 0 and player.state.stack >= self.state.min_bet:
+        # Betting or raising needs at least one opponent who can still respond.
+        # When everyone else is all-in, the player may only check, call or fold.
+        opponent_can_act = any(
+            p.uid != player.uid for p in self.state.get_active_players()
+        )
+
+        if (
+            opponent_can_act
+            and self.state.current_bet == 0
+            and player.state.stack >= self.state.min_bet
+        ):
             actions.append(ActionType.BET)
 
-        if self.state.current_bet > 0:
+        if opponent_can_act and self.state.current_bet > 0:
             min_raise_increment = self.state.last_raise_size
-            call_amount = self.state.current_bet - player.state.current_bet
             total_needed_for_min_raise = call_amount + min_raise_increment
             if player.state.stack >= total_needed_for_min_raise:
                 actions.append(ActionType.RAISE)
 
-        if player.state.stack > 0:
+        # Without an opponent to respond, going all-in is only allowed when it
+        # does not put in more than the call (an all-in call for less, or exact)
+        if player.state.stack > 0 and (
+            opponent_can_act or player.state.stack <= call_amount
+        ):
             actions.append(ActionType.ALL_IN)
 
         return actions

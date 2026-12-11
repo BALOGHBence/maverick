@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026.12.11
+
+### Fixed
+
+- A player who is the only one left able to act is now asked to call or fold an all-in they have not matched. Before, the betting round ended without them: the board was dealt and the unmatched part of the all-in went back to the player who shoved, as a separate `POT_WON`. The usual trigger was everyone folding to a small blind who shoved, so the big blind never got to respond ([#127](https://github.com/BALOGHBence/maverick/issues/127)).
+
+### Changed
+
+- When every other player still in the hand is all-in, a player can no longer bet or raise, and can go all-in only if it does not put in more than the call. `BET`, `RAISE` and such an `ALL_IN` are left out of `valid_actions`, and a bot that chooses one anyway is folded, like any other invalid action. Before, the extra chips came back to the player as an uncalled bet.
+
 ## [0.10.0] - 2026.12.11
 
 ### Fixed

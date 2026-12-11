@@ -164,9 +164,14 @@ class GameState(BaseModel):
 
         can_act = self.get_active_players()
 
-        # If less than 2 players can act, betting is complete
-        if len(can_act) < 2:
+        # Nobody can act (everyone left is all-in): no betting is possible
+        if not can_act:
             return True
+
+        # A single player who can still act has nobody left to bet against, but
+        # must still call or fold if they have not matched the current bet
+        if len(can_act) == 1:
+            return can_act[0].state.current_bet >= self.current_bet
 
         # Everyone who can act must have acted since the last reopen
         if not all(p.state.acted_this_street for p in can_act):
