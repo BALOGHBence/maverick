@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The showdown no longer raises `RuntimeError: No eligible players for a pot segment.` when only folded players paid into a layer of the pot. If one folded player paid into it, the chips go back to that player. If several did, the chips go to the best hand still in the pot. The usual trigger was a big blind all-in for less than the small blind, followed by the small blind folding ([#124](https://github.com/BALOGHBence/maverick/issues/124)).
+
 ## [0.9.0] - 2026.12.11
 
 ### Added
