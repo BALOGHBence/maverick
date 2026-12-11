@@ -496,6 +496,104 @@ class TestBettingRoundCompletion(unittest.TestCase):
         self.assertEqual(p2.state.state_type, PlayerStateType.ACTIVE)
         self.assertTrue(game.state.is_betting_round_complete)
 
+    def test_lone_active_player_must_respond_to_all_in(self):
+        """The only player who can still act must call or fold an unmatched all-in."""
+        game = Game(small_blind=10, big_blind=20, max_hands=1, first_button_position=0)
+
+        button = MockPlayer(uid="btn", name="BTN", actions=[(ActionType.FOLD, None)])
+        sb = MockPlayer(uid="sb", name="SB", actions=[(ActionType.ALL_IN, None)])
+        bb = MockPlayer(uid="bb", name="BB", actions=[(ActionType.CALL, None)])
+
+        game.add_player(button, state=PlayerState(stack=1000))
+        game.add_player(sb, state=PlayerState(stack=170))
+        game.add_player(bb, state=PlayerState(stack=1000))
+
+        game._initialize_game()
+        game._start_new_hand()
+        game._deal_hole_cards()
+        game._post_blinds()
+
+        game._take_action_from_current_player()  # button folds
+        game._advance_to_next_player()
+        game._take_action_from_current_player()  # SB shoves to 170
+
+        # BB has 20 in against 170 and is the only player who can act
+        self.assertEqual(len(game.state.get_active_players()), 1)
+        self.assertFalse(game.state.is_betting_round_complete)
+
+        game._advance_to_next_player()
+        self.assertEqual(game.table[game.state.current_player_index], "bb")
+        game._take_action_from_current_player()  # BB calls
+
+        self.assertTrue(game.state.is_betting_round_complete)
+        self.assertEqual(game.state.pot, 340)
+
+
+class TestNoRaiseWithoutRespondingOpponent(unittest.TestCase):
+    """A player whose opponents are all all-in may only fold, check or call."""
+
+    def _setup_sb_shove(self, sb_stack: int, bb_stack: int) -> Game:
+        """Button folds and SB shoves, leaving BB as the only player who can act."""
+        game = Game(small_blind=10, big_blind=20, max_hands=1, first_button_position=0)
+        button = MockPlayer(uid="btn", name="BTN", actions=[(ActionType.FOLD, None)])
+        sb = MockPlayer(uid="sb", name="SB", actions=[(ActionType.ALL_IN, None)])
+        bb = MockPlayer(uid="bb", name="BB")
+
+        game.add_player(button, state=PlayerState(stack=1000))
+        game.add_player(sb, state=PlayerState(stack=sb_stack))
+        game.add_player(bb, state=PlayerState(stack=bb_stack))
+
+        game._initialize_game()
+        game._start_new_hand()
+        game._deal_hole_cards()
+        game._post_blinds()
+        game._take_action_from_current_player()  # button folds
+        game._advance_to_next_player()
+        game._take_action_from_current_player()  # SB shoves
+        game._advance_to_next_player()
+        self.assertEqual(game.table[game.state.current_player_index], "bb")
+        return game
+
+    def _bb_snapshot(self, game: Game):
+        return next(p for p in game.state.players if p.uid == "bb")
+
+    def test_only_fold_or_call_when_covering_the_all_in(self):
+        game = self._setup_sb_shove(sb_stack=170, bb_stack=1000)
+        valid_actions = game._get_valid_actions(self._bb_snapshot(game))
+        self.assertEqual(valid_actions, [ActionType.FOLD, ActionType.CALL])
+
+    def test_all_in_allowed_when_it_does_not_exceed_the_call(self):
+        game = self._setup_sb_shove(sb_stack=500, bb_stack=300)
+        valid_actions = game._get_valid_actions(self._bb_snapshot(game))
+        self.assertEqual(
+            valid_actions, [ActionType.FOLD, ActionType.CALL, ActionType.ALL_IN]
+        )
+
+    def test_raise_attempt_is_rejected(self):
+        game = self._setup_sb_shove(sb_stack=170, bb_stack=1000)
+        with self.assertRaises(ValueError):
+            game._register_player_action(
+                game.get_current_player(),
+                PlayerAction(player_uid="bb", action_type=ActionType.RAISE, amount=300),
+            )
+
+    def test_raise_still_allowed_with_a_responding_opponent(self):
+        game = Game(small_blind=10, big_blind=20, max_hands=1, first_button_position=0)
+        game.add_player(
+            MockPlayer(uid="btn", name="BTN"), state=PlayerState(stack=1000)
+        )
+        game.add_player(MockPlayer(uid="sb", name="SB"), state=PlayerState(stack=1000))
+        game.add_player(MockPlayer(uid="bb", name="BB"), state=PlayerState(stack=1000))
+        game._initialize_game()
+        game._start_new_hand()
+        game._deal_hole_cards()
+        game._post_blinds()
+
+        button = next(p for p in game.state.players if p.uid == "btn")
+        valid_actions = game._get_valid_actions(button)
+        self.assertIn(ActionType.RAISE, valid_actions)
+        self.assertIn(ActionType.ALL_IN, valid_actions)
+
 
 class TestShowdownStateMachine(unittest.TestCase):
     """Test that state machine doesn't advance player after SHOWDOWN."""
