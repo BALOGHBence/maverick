@@ -104,10 +104,8 @@ def redact_event(
 ) -> GameEvent:
     """Return a deep copy of ``event`` as observed by the player ``viewer_uid``.
 
-    Only ``GAME_STATE_CHANGED`` events carry private information (the serialized
-    ``before`` and ``after`` game states). In those, the holdings of all other players
-    are removed, except for those who revealed their cards at showdown. All other
-    event types are public and are only copied.
+    Other players' action rationale and payload are always private. In
+    ``GAME_STATE_CHANGED`` events, hidden holdings are also removed.
 
     Parameters
     ----------
@@ -128,8 +126,12 @@ def redact_event(
     """
     update: dict[str, Any] = {"payload": _copy_payload(event.payload)}
     if event.action is not None:
+        own_action = event.action.player_uid == viewer_uid
         update["action"] = event.action.model_copy(
-            update={"payload": _copy_payload(event.action.payload)}
+            update={
+                "payload": _copy_payload(event.action.payload) if own_action else {},
+                "rationale": event.action.rationale if own_action else None,
+            }
         )
     redacted = event.model_copy(update=update)
     if event.type == GameEventType.GAME_STATE_CHANGED:

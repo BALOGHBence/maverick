@@ -1,7 +1,15 @@
+import math
 import warnings
-from typing import Optional
+from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    field_validator,
+    model_validator,
+)
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema
 
@@ -22,6 +30,25 @@ class ClosedDict(dict):
         return {"type": "object", "properties": {}, "additionalProperties": False}
 
 
+def validate_json_payload(value: Any) -> Any:
+    """Reject values that JSON encoding would silently coerce."""
+
+    def valid(item: Any) -> bool:
+        if item is None or type(item) in (str, bool, int):
+            return True
+        if type(item) is float:
+            return math.isfinite(item)
+        if isinstance(item, dict):
+            return all(type(key) is str and valid(child) for key, child in item.items())
+        if type(item) is list:
+            return all(valid(child) for child in item)
+        return False
+
+    if not isinstance(value, dict) or not valid(value):
+        raise ValueError("payload must contain only JSON values")
+    return value
+
+
 class PlayerAction(BaseModel):
     """Represents an action taken by a player during their turn in a game.
 
@@ -32,11 +59,10 @@ class PlayerAction(BaseModel):
     action_type : ActionType
         Type of action being taken.
     amount : Optional[int]
-        Amount for BET or RAISE. None for CALL, CHECK, or FOLD.
-        IMPORTANT: The amount is always the value that you want to
-        put into the pot from your stack, NOT the total bet/raise amount
-        after the action is taken.
-    payload : dict[str, Any]
+        Chips moved from the stack to the pot; None in older records.
+    rationale : Optional[str]
+        Private human-readable explanation of the decision.
+    payload : dict[str, JsonValue]
         Additional action-specific data passed as a dictionary. This can be used to include
         any extra information needed for the action that isn't covered by the standard fields.
 
@@ -48,7 +74,7 @@ class PlayerAction(BaseModel):
         .. versionadded:: 0.6.0
     """
 
-    model_config = ConfigDict(populate_by_name=True)
+    model_config = ConfigDict(populate_by_name=True, frozen=True)
 
     player_uid: str = Field(
         ...,
@@ -60,18 +86,18 @@ class PlayerAction(BaseModel):
         default=None,
         ge=0,
         description=(
-            "Amount for BET or RAISE. None for CALL, CHECK, or FOLD. "
-            "IMPORTANT: The amount is always the value that you want to "
-            "put into the pot from your stack, NOT the total bet amount "
-            "after the action is taken."
+            "Chips moved from the player's stack into the pot, or None in older records."
         ),
     )
 
-    payload: ClosedDict = Field(default_factory=ClosedDict)
+    rationale: Optional[str] = None
+    payload: dict[str, JsonValue] = Field(default_factory=dict)
     decision_time_seconds: Optional[float] = Field(
         default=None,
         description="Time in seconds it took the player to make the decision.",
     )
+
+    _validate_payload = field_validator("payload", mode="before")(validate_json_payload)
 
     @model_validator(mode="before")
     @classmethod

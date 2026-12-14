@@ -118,6 +118,13 @@ After the big blind, the other players don't need to bet if they don't want to. 
 
 Every next player has the same choices.
 
+In Maverick, a player receives one request describing the current table and
+legal choices, then returns one decision. The decision's BET or RAISE amount is
+the number of chips to add now; the game history records the chips that
+actually moved for every action. See {doc}`user_guide/custom_players` for the
+player interface and {doc}`user_guide/player_migration` when updating an
+existing bot.
+
 ```{important}
 When a player decides to raise, the amount they **raise by** must be at least as large as the previous bet or raise in the same betting round. Pre-flop, that means a raise must be at least one big blind.
 

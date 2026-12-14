@@ -1,9 +1,10 @@
 """Tests for archetype player decision logic covering all branches."""
 
+from importlib import import_module
 import unittest
 from unittest.mock import Mock, patch
 
-from maverick import Card, Suit, Rank, Holding
+from maverick import Card, Suit, Rank, Holding, PlayerRequest, PlayerResponse
 from maverick.enums import ActionType
 from maverick.playerstate import PlayerState
 from maverick.players import (
@@ -22,6 +23,9 @@ from maverick.players import (
     HeroCallerBot,
     ScaredMoneyBot,
     WhaleBot,
+    AggressiveBot,
+    CallBot,
+    FoldBot,
 )
 
 
@@ -46,6 +50,96 @@ def _make_game(
     snapshot.state.current_bet = current_bet
     game.get_player_snapshot.return_value = snapshot
     return game
+
+
+class TestRequestDecisions(unittest.TestCase):
+    def test_all_builtins_return_responses(self) -> None:
+        classes = (
+            FoldBot,
+            CallBot,
+            AggressiveBot,
+            TightAggressiveBot,
+            LooseAggressiveBot,
+            TightPassiveBot,
+            LoosePassiveBot,
+            ManiacBot,
+            TiltedBot,
+            BullyBot,
+            GrinderBot,
+            GTOBot,
+            SharkBot,
+            FishBot,
+            ABCBot,
+            HeroCallerBot,
+            ScaredMoneyBot,
+            WhaleBot,
+        )
+        request = PlayerRequest.model_construct(
+            game=_make_game(),
+            valid_actions=(ActionType.CHECK,),
+            min_raise_amount=10,
+            call_amount=0,
+            min_bet_amount=10,
+            max_amount=500,
+        )
+        for cls in classes:
+            with self.subTest(bot=cls.__name__):
+                bot = _make_bot(cls)
+                module = import_module(cls.__module__)
+                with patch.object(
+                    module, "estimate_holding_strength", return_value=0.5, create=True
+                ):
+                    response = bot.decide(request)
+                self.assertIsInstance(response, PlayerResponse)
+                self.assertEqual(response.decision.action_type, ActionType.CHECK)
+                self.assertIsNone(response.decision.amount)
+
+    def test_request_amounts_control_aggressive_sizing(self) -> None:
+        request = PlayerRequest.model_construct(
+            game=_make_game(stack=500, big_blind=10),
+            valid_actions=(ActionType.RAISE, ActionType.CALL),
+            min_raise_amount=25,
+            call_amount=10,
+            min_bet_amount=10,
+            max_amount=20,
+        )
+        response = _make_bot(AggressiveBot).decide(request)
+        self.assertEqual(response.decision.action_type, ActionType.CALL)
+
+        response = _make_bot(ManiacBot).decide(request)
+        self.assertEqual(response.decision.action_type, ActionType.RAISE)
+        self.assertEqual(response.decision.amount, 20)
+
+    def test_simple_bots_accept_legacy_calls_without_game(self) -> None:
+        self.assertEqual(
+            _make_bot(FoldBot).decide_action(valid_actions=[ActionType.FOLD]).action_type,
+            ActionType.FOLD,
+        )
+        self.assertEqual(
+            _make_bot(CallBot).decide_action(valid_actions=[ActionType.CALL]).action_type,
+            ActionType.CALL,
+        )
+
+    def test_strategies_reject_a_call_exceeding_the_stack(self) -> None:
+        game = _make_game(pot=1000, current_bet=200, stack=50)
+        game.get_player_snapshot.return_value.state.current_bet = 0
+        request = PlayerRequest.model_construct(
+            game=game,
+            valid_actions=(ActionType.CALL, ActionType.FOLD),
+            min_raise_amount=250,
+            call_amount=50,
+            min_bet_amount=10,
+            max_amount=50,
+        )
+        for cls in (ABCBot, GTOBot, GrinderBot, SharkBot, TightAggressiveBot):
+            with self.subTest(bot=cls.__name__):
+                with patch.object(
+                    import_module(cls.__module__),
+                    "estimate_holding_strength",
+                    return_value=0.8,
+                ):
+                    response = _make_bot(cls).decide(request)
+                self.assertEqual(response.decision.action_type, ActionType.FOLD)
 
 
 # ---------------------------------------------------------------------------

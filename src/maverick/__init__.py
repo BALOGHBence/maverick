@@ -22,6 +22,7 @@ from .game import Game
 from .state import GameState
 from .protocol import PlayerLike
 from .playeraction import PlayerAction
+from .playerdecision import PlayerRequest, PlayerDecision, PlayerResponse
 from .playerstate import PlayerState, PlayerSnapshot
 from .playerview import PlayerView
 from .events import GameEvent
@@ -50,6 +51,9 @@ __all__ = [
     "ActionType",
     "PlayerLike",
     "PlayerAction",
+    "PlayerRequest",
+    "PlayerDecision",
+    "PlayerResponse",
     "PlayerState",
     "PlayerSnapshot",
     "PlayerView",

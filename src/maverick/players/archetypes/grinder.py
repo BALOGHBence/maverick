@@ -1,17 +1,13 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
+from ...playerdecision import PlayerRequest, PlayerResponse
 from ...utils import estimate_holding_strength
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["GrinderBot"]
 
 
-class GrinderBot(Player):
+class GrinderBot(LegacyDecisionAdapter, Player):
     """A volume-oriented bot focused on steady expected value.
 
     Uses hand strength evaluation to make disciplined, long-term EV decisions.
@@ -26,16 +22,13 @@ class GrinderBot(Player):
 
     cls_uid = "eae4e67da03d4aed8b90ef4f9d232df1"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        call_amount: int,
-        min_bet_amount: int,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Play solid, consistent poker focused on long-term EV using hand strength."""
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        call_amount = request.call_amount
+        min_bet_amount = request.min_bet_amount
         snapshot = game.get_player_snapshot(self.uid)
         # Evaluate hand strength
         private_cards = snapshot.state.holding.cards
@@ -65,30 +58,28 @@ class GrinderBot(Player):
 
         # Standard raises for value
         if ActionType.RAISE in valid_actions and value_hand:
-            raise_amount = min(min_raise_amount, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.RAISE, amount=raise_amount
-            )
+            raise_amount = min(min_raise_amount, request.max_amount)
+            return PlayerResponse.raise_by(raise_amount)
 
         # Bet for value with standard sizing
         if ActionType.BET in valid_actions and value_hand:
-            bet_amount = min(min_bet_amount * 2, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+            bet_amount = min(min_bet_amount * 2, request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Call with good pot odds and profitable hands
         if ActionType.CALL in valid_actions and profitable_hand:
             # Basic pot odds calculation - call if getting 2:1 or better
             if (
-                call_amount <= snapshot.state.stack
+                call_amount <= request.max_amount
+                and game.state.current_bet - snapshot.state.current_bet
+                <= request.max_amount
                 and call_amount <= game.state.pot * 0.5
             ):
-                return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+                return PlayerResponse.call()
 
         # Check when free
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
         # Fold marginal situations
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

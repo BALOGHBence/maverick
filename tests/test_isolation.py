@@ -24,11 +24,13 @@ from maverick import (
     GameStage,
     Player,
     PlayerAction,
+    PlayerRequest,
+    PlayerResponse,
     PlayerState,
 )
 from maverick import players as builtin_players
 from maverick._isolation import PlayerFailure, ProcessPlayer
-from maverick._isolation.worker import ViewDelta, run_worker
+from maverick._isolation.worker import ViewDelta, _Worker, run_worker
 from maverick.players import CallBot
 
 
@@ -97,6 +99,49 @@ class RecorderBot(Player):
         self.calls.append(["import_state", state])
 
 
+class PrivateMetadataBot(Player):
+    """Records action metadata observed inside its isolated worker."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.observed: dict[str, list[dict]] = {
+            "hooks": [],
+            "specific_hooks": [],
+            "history": [],
+        }
+
+    @staticmethod
+    def action_data(action: PlayerAction) -> dict:
+        return {
+            "player_uid": action.player_uid,
+            "rationale": action.rationale,
+            "payload": action.payload,
+        }
+
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
+        metadata = {"rationale": f"private-{self.uid}", "payload": {"owner": self.uid}}
+        if request.can(ActionType.CHECK):
+            return PlayerResponse.check(**metadata)
+        return PlayerResponse.call(**metadata)
+
+    def on_event(self, event, game) -> None:
+        if event.action is not None:
+            self.observed["hooks"].append(self.action_data(event.action))
+
+    def on_player_action_taken(self, event, game) -> None:
+        self.observed["specific_hooks"].append(self.action_data(event.action))
+
+    def on_game_ended(self, event, game) -> None:
+        self.observed["history"] = [
+            self.action_data(item.action)
+            for item in game.history
+            if item.action is not None
+        ]
+
+    def export_state(self) -> dict:
+        return self.observed
+
+
 class StatefulBot(CallBot):
     """Counts its decisions and reports the count through export_state."""
 
@@ -107,9 +152,9 @@ class StatefulBot(CallBot):
         self.mode = mode
         self.decisions = 0
 
-    def decide_action(self, **kwargs) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         self.decisions += 1
-        return super().decide_action(**kwargs)
+        return super().decide(request)
 
     def export_state(self):
         if self.mode == "raise":
@@ -133,6 +178,11 @@ class DuckPlayer:
         self.uid = name
         self.name = name
 
+    def decide_action(self, *, valid_actions, **_) -> PlayerAction:
+        return _check_or_call(self, valid_actions)
+
+
+class LegacyWarningBot(Player):
     def decide_action(self, *, valid_actions, **_) -> PlayerAction:
         return _check_or_call(self, valid_actions)
 
@@ -165,6 +215,27 @@ class DyingBot(Player):
 class WrongTypeBot(Player):
     def decide_action(self, **_) -> PlayerAction:
         return "fold"  # type: ignore[return-value]
+
+
+class RequestBot(Player):
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
+        assert self.game is request.game
+        assert isinstance(request.valid_actions, tuple)
+        return PlayerResponse.call(
+            rationale="private", payload={"max": request.max_amount, "nested": [1]}
+        )
+
+
+class WrongResponseBot(Player):
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
+        return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)  # type: ignore[return-value]
+
+
+class NonJsonResponseBot(Player):
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
+        return PlayerResponse.model_construct(
+            decision=PlayerResponse.call().decision, payload={"bad": {1}}
+        )
 
 
 class NegativeAmountBot(Player):
@@ -316,6 +387,48 @@ class TestHooks(IsolationTestCase):
         self.assertEqual(bot.game.player_uid, bot.uid)
 
 
+class TestIsolatedPrivacy(unittest.TestCase):
+    def test_action_metadata_is_private_in_hooks_and_history_after_showdown(self):
+        players = [
+            PrivateMetadataBot(uid="p1", name="P1"),
+            PrivateMetadataBot(uid="p2", name="P2"),
+        ]
+        game = _make_game(*players, max_hands=1, first_button_position=0)
+        external = []
+        game.subscribe(
+            GameEventType.PLAYER_ACTION_TAKEN,
+            lambda event, _: external.append(PrivateMetadataBot.action_data(event.action)),
+        )
+        try:
+            game.start()
+            self.assertTrue(
+                any(e.type == GameEventType.PLAYER_CARDS_REVEALED for e in game.history)
+            )
+            self.assertEqual({a["player_uid"] for a in external}, {"p1", "p2"})
+            for action in external:
+                uid = action["player_uid"]
+                self.assertEqual(action["rationale"], f"private-{uid}")
+                self.assertEqual(action["payload"], {"owner": uid})
+            for player in players:
+                expected = [
+                    action
+                    if action["player_uid"] == player.uid
+                    else {
+                        "player_uid": action["player_uid"],
+                        "rationale": None,
+                        "payload": {},
+                    }
+                    for action in external
+                ]
+                observed = game.get_player_state(player)
+                self.assertIsNotNone(observed)
+                for source in ("hooks", "specific_hooks", "history"):
+                    with self.subTest(player=player.uid, source=source):
+                        self.assertEqual(observed[source], expected)
+        finally:
+            game.close()
+
+
 class TestFailures(IsolationTestCase):
     def _play(self, bot: Player, **kwargs) -> Game:
         game = _make_game(bot, CallBot(name="caller"), **kwargs)
@@ -457,7 +570,7 @@ class TestProxy(IsolationTestCase):
     def test_decide_before_start_fails(self):
         proxy = ProcessPlayer(CallBot(name="c"), decision_timeout=None, logger=None)
         with self.assertRaises(PlayerFailure):
-            proxy.decide_action(game=None)
+            proxy.decide(None)
         proxy.close()  # no-op before start
 
 
@@ -657,6 +770,131 @@ class TestProxyProtocol(unittest.TestCase):
         raw = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
         self.worker.send_bytes(raw)
 
+    def request(self) -> PlayerRequest:
+        return PlayerRequest(
+            game=self.view,
+            valid_actions=(ActionType.CALL,),
+            min_raise_amount=4,
+            call_amount=2,
+            min_bet_amount=2,
+            max_amount=198,
+        )
+
+    def test_decision_transports_view_as_delta_and_validates_response(self):
+        response = PlayerResponse.call(rationale="private", payload={"nested": [1]})
+        self.reply({"seq": 1, "response": response.model_dump(mode="json")})
+        self.assertEqual(self.proxy.decide(self.request()), response)
+        kind, seq, delta, fields = self.worker.recv()
+        self.assertEqual((kind, seq), ("decide", 1))
+        self.assertIsInstance(delta, ViewDelta)
+        self.assertEqual(delta.state, self.view.state)
+        self.assertNotIn("game", fields)
+        self.assertEqual(fields["valid_actions"], (ActionType.CALL,))
+        self.assertEqual(fields["max_amount"], 198)
+
+    def test_invalid_decision_reply_fails(self):
+        self.reply({"seq": 1, "response": {"decision": {"action_type": "bogus"}}})
+        with self.assertRaisesRegex(PlayerFailure, "invalid response"):
+            self.proxy.decide(self.request())
+
+    def test_decision_reply_size_limit_is_enforced(self):
+        with (
+            mock.patch.object(self.proxy._conn, "poll", return_value=True),
+            mock.patch.object(
+                self.proxy._conn, "recv_bytes", side_effect=OSError
+            ) as recv_bytes,
+        ):
+            with self.assertRaisesRegex(PlayerFailure, "invalid reply"):
+                self.proxy.decide(self.request())
+        from maverick._isolation.proxy import MAX_REPLY_BYTES
+
+        recv_bytes.assert_called_once_with(MAX_REPLY_BYTES)
+
+    def test_worker_legacy_conversion_discards_player_identity(self):
+        worker = _Worker(DuckPlayer("duck"))
+        request = self.request()
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            reply = json.loads(
+                worker.decide(
+                    1,
+                    self.proxy._delta(self.view),
+                    request.model_dump(exclude={"game"}),
+                )
+            )
+        self.assertIsNone(reply["error"])
+        self.assertEqual(
+            reply["response"]["decision"]["action_type"], ActionType.CALL.value
+        )
+        self.assertNotIn("player_uid", reply["response"])
+        self.assertFalse(any(issubclass(w.category, DeprecationWarning) for w in caught))
+
+    def test_legacy_warning_is_visible_once_in_host(self):
+        proxy = ProcessPlayer(
+            LegacyWarningBot(name="legacy"), decision_timeout=5, logger=self.logger
+        )
+        another = ProcessPlayer(
+            LegacyWarningBot(name="legacy2"), decision_timeout=5, logger=self.logger
+        )
+        proxy.start()
+        try:
+            another.start()
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                proxy.decide(self.request())
+                proxy.decide(self.request())
+                another.decide(self.request())
+            deprecations = [
+                warning
+                for warning in caught
+                if issubclass(warning.category, DeprecationWarning)
+            ]
+            self.assertEqual(len(deprecations), 1)
+            self.assertIn("decide_action", str(deprecations[0].message))
+        finally:
+            another.close()
+            proxy.close()
+
+    def test_spawned_worker_returns_response(self):
+        proxy = ProcessPlayer(
+            RequestBot(name="new"), decision_timeout=5, logger=self.logger
+        )
+        proxy.start()
+        try:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                response = proxy.decide(self.request())
+            self.assertFalse(
+                any(issubclass(w.category, DeprecationWarning) for w in caught)
+            )
+            self.assertEqual(response.rationale, "private")
+            self.assertEqual(response.payload, {"max": 198, "nested": [1]})
+        finally:
+            proxy.close()
+
+    def test_new_method_rejects_legacy_return(self):
+        proxy = ProcessPlayer(
+            WrongResponseBot(name="wrong"), decision_timeout=5, logger=self.logger
+        )
+        proxy.start()
+        try:
+            with self.assertRaisesRegex(PlayerFailure, "PlayerResponse"):
+                proxy.decide(self.request())
+        finally:
+            proxy.close()
+
+    def test_worker_reports_non_json_response(self):
+        worker = _Worker(NonJsonResponseBot(name="invalid"))
+        reply = json.loads(
+            worker.decide(
+                1,
+                self.proxy._delta(self.view),
+                self.request().model_dump(exclude={"game"}),
+            )
+        )
+        self.assertIsNone(reply["response"])
+        self.assertIsNotNone(reply["error"])
+
     def test_is_alive(self):
         self.assertTrue(self.proxy.is_alive)
         self.proxy._process.alive = False
@@ -689,7 +927,7 @@ class TestProxyProtocol(unittest.TestCase):
         self.assertIn("on_event", logs.output[0])
 
     def test_close_skips_other_replies_until_closed(self):
-        self.reply({"seq": 7, "action": None})  # late reply to an earlier request
+        self.reply({"seq": 7, "response": None})  # late reply to an earlier request
         self.reply({"closed": True, "state": {"calls": 3}, "state_error": None})
         self.proxy.close()
         self.assertEqual(self.proxy.final_state, {"calls": 3})
@@ -755,10 +993,11 @@ class TestWorkerLoop(IsolationTestCase):
 
     def decide(self, seq: int, rules: bool = True) -> dict:
         kwargs = dict(
-            valid_actions=[ActionType.CALL],
+            valid_actions=(ActionType.CALL,),
             min_raise_amount=2,
             call_amount=1,
             min_bet_amount=2,
+            max_amount=200,
         )
         self.engine.send(("decide", seq, self.delta(rules), kwargs))
         return json.loads(self.engine.recv_bytes())
@@ -769,7 +1008,9 @@ class TestWorkerLoop(IsolationTestCase):
         self.engine.send(("hook", "on_hand_ended", event, self.delta(False)))
         reply = self.decide(1, rules=False)
         self.assertEqual(reply["seq"], 1)
-        self.assertEqual(reply["action"]["action_type"], ActionType.CALL.value)
+        self.assertEqual(
+            reply["response"]["decision"]["action_type"], ActionType.CALL.value
+        )
         self.assertIsNone(reply["error"])
         # on_hand_ended doesn't exist on the bot, so the worker reports it
         self.assertEqual(len(reply["hook_errors"]), 1)
@@ -790,8 +1031,8 @@ class TestWorkerLoop(IsolationTestCase):
     def test_exception_in_decide_is_reported(self):
         self.engine.send(("decide", 1, self.delta(), dict(valid_actions="not a list")))
         reply = json.loads(self.engine.recv_bytes())
-        self.assertIsNone(reply["action"])
-        self.assertIn("TypeError", reply["error"])
+        self.assertIsNone(reply["response"])
+        self.assertIn("ValidationError", reply["error"])
 
     def test_export(self):
         self.engine.send(("export", 7))
@@ -827,15 +1068,30 @@ class TestWorkerLoop(IsolationTestCase):
 
     def test_wrong_return_type_is_reported(self):
         engine = self.serve(WrongTypeBot(name="w"))
-        reply = self.request(engine, "decide", 1, self.delta(), {})
-        self.assertIsNone(reply["action"])
-        self.assertIn("must return a PlayerAction", reply["error"])
+        fields = dict(
+            valid_actions=(ActionType.CHECK,),
+            min_raise_amount=2,
+            call_amount=0,
+            min_bet_amount=2,
+            max_amount=200,
+        )
+        reply = self.request(engine, "decide", 1, self.delta(), fields)
+        self.assertIsNone(reply["response"])
+        self.assertIn("TypeError", reply["error"])
 
     def test_duck_typed_player(self):
         engine = self.serve(DuckPlayer("duck"))
-        kwargs = dict(valid_actions=[ActionType.CHECK])
+        kwargs = dict(
+            valid_actions=(ActionType.CHECK,),
+            min_raise_amount=2,
+            call_amount=0,
+            min_bet_amount=2,
+            max_amount=200,
+        )
         reply = self.request(engine, "decide", 1, self.delta(), kwargs)
-        self.assertEqual(reply["action"]["action_type"], ActionType.CHECK.value)
+        self.assertEqual(
+            reply["response"]["decision"]["action_type"], ActionType.CHECK.value
+        )
         # no state hooks: nothing to export, and imports are rejected
         self.assertIsNone(self.request(engine, "export", 2)["state"])
         reply = self.request(engine, "import", 3, {})

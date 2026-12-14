@@ -188,7 +188,8 @@ to a single `any()` call over the subscriber list when no listeners are register
 
 ### Decision
 
-The engine never passes the live `Game` to player code. `decide_action`, `on_event` and
+The engine never passes the live `Game` to player code. `decide(request)`,
+`on_event` and
 the implicit `on_<event_type>` hooks receive a `PlayerView` instead: a frozen,
 per-seat object built for every call by `Game.get_player_view(uid)`. It holds:
 
@@ -202,6 +203,21 @@ Player hooks receive a copy of each event. `GAME_STATE_CHANGED` payloads are red
 the same way as `state`. `Player.game` returns the most recent view the player received
 instead of the `Game`. External `EventBus` listeners are trusted observers and keep
 receiving the full `Game`.
+
+The view is carried by a frozen `PlayerRequest`, which also provides legal actions,
+chip limits and `max_amount`. Its `call_amount` is capped by the player's stack;
+the deprecated `decide_action` adapter keeps passing the original uncapped value
+for compatibility. Players return a `PlayerResponse` containing a
+`PlayerDecision`, with optional private `rationale` and JSON-compatible `payload`.
+The engine alone builds the recorded `PlayerAction`, setting the acting player's UID,
+measured decision time and transaction amount. `PlayerDecision.amount` describes
+the requested wager for BET or RAISE; `PlayerAction.amount` records chips moved
+for every action and stays optional only to load older replay data.
+
+Before a player receives an event, the engine redacts the `rationale` and `payload` of
+every other player's action (`None` and `{}`, respectively). The acting player can see
+its own values in its event hooks and history; trusted external listeners, game history,
+transcripts, replays and save games retain the full records.
 
 ### Rationale
 

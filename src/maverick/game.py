@@ -36,8 +36,9 @@ from .events import GameEvent
 from .holding import Holding
 from .protocol import PlayerLike, EventHandler
 from .state import GameState
-from .player import Player
+from .player import Player, invoke_player_decision
 from .playeraction import PlayerAction
+from .playerdecision import PlayerRequest
 from .playerstate import PlayerState, PlayerSnapshot
 from .playerview import EventHistoryView, PlayerView, redact_event, redact_state
 from .utils import find_highest_scoring_hand
@@ -1575,30 +1576,41 @@ class Game:
         view = self._build_player_view(current_player)
         decider = self._proxies.get(current_player.uid, current_player)
 
+        request = PlayerRequest(
+            game=view,
+            valid_actions=tuple(valid_actions),
+            min_raise_amount=min_raise_amount,
+            call_amount=min(
+                self.state.current_bet - current_snapshot.state.current_bet,
+                current_snapshot.state.stack,
+            ),
+            min_bet_amount=self.state.min_bet,
+            max_amount=current_snapshot.state.stack,
+        )
         _t0 = time.perf_counter()
         try:
-            action: PlayerAction = decider.decide_action(
-                game=view,
-                valid_actions=valid_actions,
-                min_raise_amount=min_raise_amount,
-                call_amount=self.state.current_bet - current_snapshot.state.current_bet,
-                min_bet_amount=self.state.min_bet,
+            response = invoke_player_decision(decider, request)
+            action = PlayerAction(
+                player_uid=current_player.uid,
+                action_type=response.decision.action_type,
+                amount=response.decision.amount,
+                rationale=response.rationale,
+                payload=response.payload,
+                decision_time_seconds=time.perf_counter() - _t0,
             )
-        except PlayerFailure as exc:
+        except Exception as exc:
             self._log(
                 f"Player {current_player.name} failed to decide, folding. {exc}",
                 logging.WARNING,
             )
             warn(f"Player {current_player.name} failed to decide, folding.")
             action = PlayerAction(
-                player_uid=current_player.uid, action_type=ActionType.FOLD
+                player_uid=current_player.uid, action_type=ActionType.FOLD, amount=0
             )
             self._register_player_action(current_player, action)
             return
-        decision_time_seconds = time.perf_counter() - _t0
-        # Keep a private copy, so the player can't alter the recorded action later
+        # Keep a private copy, so the player can't alter the recorded action later.
         action = action.model_copy(deep=True)
-        action.decision_time_seconds = decision_time_seconds
 
         try:
             self._register_player_action(current_player, action)
@@ -1614,7 +1626,7 @@ class Game:
             )
             warn(f"Player {current_player.name} action invalid, folding.")
             action = PlayerAction(
-                player_uid=current_player.uid, action_type=ActionType.FOLD
+                player_uid=current_player.uid, action_type=ActionType.FOLD, amount=0
             )
             self._register_player_action(current_player, action)
 
@@ -1986,6 +1998,10 @@ class Game:
         )
 
         # Emit player action event after all state mutations
+        chips_moved = (
+            current_snapshot.state.stack - self._get_snapshot(current_player).state.stack
+        )
+        action = action.model_copy(update={"amount": chips_moved})
         self._emit(
             self._create_event(
                 GameEventType.PLAYER_ACTION_TAKEN,

@@ -65,20 +65,28 @@ In heads-up, rules differ from multi-way:
 ### RAISE
 
 ```{danger}
-It's extremely important to fully understand how raising works in poker and in this library in particular if you want to create custom players. When your bot decides to RAISE, it must also return the amount of chips associated with the action. If this amount is invalid (smaller then the minimum required), the engine will refuse the action and the player will be forced to fold.
+It's extremely important to fully understand how raising works in poker and in this library in particular if you want to create custom players. When your bot decides to RAISE, it must also return the amount of chips associated with the decision. If this amount is invalid (smaller than the minimum required), the engine will refuse the action and the player will be forced to fold.
 ```
 
 In poker, when a player raises, they increase the current bet. The difference between the bet before and after the raise is called the **raise increment**. **The rule is: if the bet increases, the increment must be at least as large as the previous increment.** When the BB is posted, it establishes the initial increment (the BB amount itself). If the next player wants to RAISE, they must increase the bet by at least the BB amount. If their raise increment exceeds the BB, then subsequent raises must match or exceed that new increment.
 
 ```{important}
-In this engine, `PlayerAction.amount` is **raise-by** / **chips-to-add** from stack,
-not “raise-to”. It's NOT the value of the pot after the raise and it's NOT the increment either. It is the amount of chips the player puts to the table from their stack **on top of their current street contribution**. It is the value of the transaction from the player's stack to the pot.
+When choosing an action, `PlayerDecision.amount` for BET or RAISE is **chips
+to add now** from the player's stack. It is not “raise-to”, the value of the pot
+after the raise, or the raise increment. For a RAISE, the requested amount
+includes the chips needed to call as well as the raise increment.
+
+The engine records the transaction separately in `PlayerAction.amount`: it is
+the number of chips that actually moved from the stack to the pot for any
+action. It is 0 for FOLD and CHECK, the call amount capped by the stack for
+CALL, the remaining stack for ALL_IN, and the wager for BET or RAISE. Old
+replays may still contain `None` for actions recorded before this change.
 ```
 
 Example (pre-flop, BB=20):
 
 - Player has contributed 0 so far and faces `table.current_bet = 20`.
-- `PlayerAction.amount = 40` means:
+- `PlayerDecision.amount = 40` means:
   - player adds 40 chips total
   - first 20 chips are the call portion
   - remaining 20 chips increase the table bet
@@ -88,8 +96,9 @@ Example (pre-flop, BB=20):
 This also means that the next player who wants to raise must increase the table bet by at least 20 chips. This doesn't mean that they have to put in 20 chips from their stack. If their current bet is 0, then the minimum they have to put in from their stack is 60 (40 to call + 20 to raise), since the current table bet is 40.
 
 ```{note}
-Many poker UIs speak “raise **to** X”, while internal engines often store “raise **by** Y”.  
-This library explicitly uses **raise-by** for `PlayerAction.amount`.
+Many poker UIs speak “raise **to** X”, while internal engines often use
+“raise-by” / “chips-to-add” amounts. Maverick's `PlayerDecision.amount` uses
+chips-to-add semantics; `PlayerAction.amount` records chips actually moved.
 ```
 
 #### An Important Edge Case: Short All-In RAISE

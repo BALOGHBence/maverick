@@ -1,17 +1,13 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
+from ...playerdecision import PlayerRequest, PlayerResponse
 from ...utils import estimate_holding_strength
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["SharkBot"]
 
 
-class SharkBot(Player):
+class SharkBot(LegacyDecisionAdapter, Player):
     """A bot that adapts strategy dynamically based on opponent tendencies (exploitative).
 
     Uses hand strength evaluation to identify exploitation opportunities. Makes
@@ -26,16 +22,13 @@ class SharkBot(Player):
 
     cls_uid = "1e411ce49f304f9fa95e16beafd49dda"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        call_amount: int,
-        min_bet_amount: int,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Exploit opponent weaknesses with adaptive play based on hand strength."""
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        call_amount = request.call_amount
+        min_bet_amount = request.min_bet_amount
         snapshot = game.get_player_snapshot(self.uid)
         # Evaluate hand strength
         private_cards = snapshot.state.holding.cards
@@ -72,36 +65,34 @@ class SharkBot(Player):
             # Ensure we meet minimum raise requirement
             raise_amount = max(raise_amount, min_raise_amount)
             # Cap at stack
-            raise_amount = min(raise_amount, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.RAISE, amount=raise_amount
-            )
+            raise_amount = min(raise_amount, request.max_amount)
+            return PlayerResponse.raise_by(raise_amount)
 
         # Value bet aggressively when ahead, or bluff with some equity
         if ActionType.BET in valid_actions and (strong_hand or exploitable_hand):
             # Exploitative bet sizing - larger for value, smaller for bluffs
             if strong_hand:
-                bet_amount = min(int(game.state.pot * 0.8), snapshot.state.stack)
+                bet_amount = min(int(game.state.pot * 0.8), request.max_amount)
             else:
-                bet_amount = min(int(game.state.pot * 0.5), snapshot.state.stack)
+                bet_amount = min(int(game.state.pot * 0.5), request.max_amount)
             if bet_amount < min_bet_amount:
-                bet_amount = min(min_bet_amount * 2, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+                bet_amount = min(min_bet_amount * 2, request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Call when getting good odds or to trap
         if ActionType.CALL in valid_actions and strong_hand:
             # Sharks will call lighter in position or against weaker opponents
             if (
-                call_amount <= snapshot.state.stack
+                call_amount <= request.max_amount
+                and game.state.current_bet - snapshot.state.current_bet
+                <= request.max_amount
                 and call_amount <= game.state.pot * 0.66
             ):
-                return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+                return PlayerResponse.call()
 
         # Check to trap or for pot control
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
         # Fold when exploitative play isn't profitable
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

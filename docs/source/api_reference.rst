@@ -20,7 +20,20 @@ Core Classes
    maverick.player.Player
    maverick.playerview.PlayerView
    maverick.playerstate.PlayerState
+   maverick.playerdecision.PlayerRequest
+   maverick.playerdecision.PlayerDecision
+   maverick.playerdecision.PlayerResponse
    maverick.playeraction.PlayerAction
+
+Player decision API
+-------------------
+
+Players implement ``decide(request)`` and return a ``PlayerResponse``. The request
+groups the read-only player view, legal actions and chip limits. ``PlayerDecision``
+contains only an action choice and wager amount, while
+``PlayerResponse`` adds optional player-private rationale and JSON-compatible payload.
+The engine creates ``PlayerAction`` records and sets its identity, decision time and
+chips-moved amount. See :doc:`user_guide/player_migration` for migration details.
 
 Card and Deck
 -------------

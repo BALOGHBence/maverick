@@ -7,41 +7,48 @@ You are writing code that uses the Maverick poker library (Python >= 3.12). It i
 
 ## 1. Custom players — the contract
 
-Subclass `maverick.Player` (or duck-type `maverick.PlayerLike`: needs `uid: str`, `name: str`, `decide_action`).
+Subclass `maverick.Player` (or duck-type `maverick.PlayerLike`: needs `uid: str`, `name: str`, `decide`).
 
 ```python
-from maverick import Player, PlayerAction, PlayerView, ActionType
+from maverick import Player, ActionType
+from maverick.playerdecision import PlayerRequest, PlayerResponse
 
 class MyBot(Player):
     cls_uid = "…32-char hex…"  # optional: stable id for Player.get_by_uid(); not inherited by subclasses
 
-    def decide_action(
-        self,
-        *,
-        game: PlayerView,
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        call_amount: int,
-        min_bet_amount: int,
-    ) -> PlayerAction:
-        if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
-        if ActionType.CALL in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)  # always valid
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
+        if request.can(ActionType.CHECK):
+            return PlayerResponse.check()
+        if request.can(ActionType.CALL):
+            return PlayerResponse.call()
+        return PlayerResponse.fold()  # always valid
 ```
 
 Contract rules:
-- All arguments are **keyword-only**. Accept unused ones with `**_`.
-- Return a `PlayerAction(player_uid=self.uid, action_type=..., amount=...)`. Only choose from `valid_actions`; end with a FOLD fallback (FOLD is always valid).
-- `amount` is **chips moved from the stack into the pot now** — see section 2 before writing any BET/RAISE logic.
+- `request.game` is a read-only `PlayerView`; use `request.valid_actions` or
+  `request.can(action_type)` to select a legal choice.
+- `request.call_amount`, `min_bet_amount`, `min_raise_amount` and `max_amount`
+  are the chips that can be added now. `call_amount` is capped at
+  `max_amount`; the deprecated `decide_action` compatibility adapter retains
+  its original uncapped `call_amount`.
+- Return `PlayerResponse`, not `PlayerAction`; the engine creates the recorded
+  action and fills in its identity and decision time.
+- `PlayerDecision.amount` for BET or RAISE is requested chips-to-add. See
+  section 2 for the distinction from the recorded `PlayerAction.amount`.
 - An invalid action (wrong type, too small, not your turn) is **converted to FOLD** with a warning — it does not raise.
 - Players are strategies, not state holders: the engine owns all state. `game.state.players` holds frozen `PlayerSnapshot`s (`uid`, `name`, `state`), not your player objects.
-- `PlayerAction.payload` may carry extra dict data; `decision_time_seconds` is filled by the engine.
+- `PlayerResponse.rationale` and `.payload` are private to the acting player in
+  player-facing views. Payload values must be JSON-compatible. External event
+  listeners and records see the full values.
+- `PlayerAction.amount` records chips actually moved for every action (0 for
+  FOLD/CHECK, call chips for CALL, the stack for ALL_IN, and the wager for
+  BET/RAISE).
+- The old `decide_action` method remains as a deprecated compatibility path
+  until 1.0.0. `PlayerLike` itself requires `decide`.
 - Constructor is keyword-only: `MyBot(name="Bob", uid=None)`. Names and uids must be unique per game. When overriding `__init__`, forward `**kwargs` to `super().__init__`. Pass a fixed `uid` if the game may be resumed later (section 9).
 - Optional state hooks: `export_state(self) -> dict | None` returns everything needed to restore the bot (statistics, opponent models, …) as a JSON-serializable dict; `import_state(self, state: dict) -> None` restores it. Leave out secrets and anything recreatable (clients). They are the only way to get data out of an isolated bot (section 8) and are what a resumed game restores (section 9).
 - Write bots so they also work under process isolation: define the class at module top level (not in a function or notebook), keep it picklable, and don't rely on mutating shared objects outside the bot.
-- Useful inside `decide_action`: `self.state` (`PlayerState`: `stack`, `current_bet`, `total_contributed`, `holding.cards`, `state_type`, `seat`), `game.state` (`GameState`: `street`, `pot`, `current_bet`, `min_bet`, `last_raise_size`, `community_cards`, `small_blind`, `big_blind`, `hand_number`, `players`, `get_players_in_hand()`, `get_active_players()`), `game.rules.showdown.hole_cards_required`, `game.holding` (own hole cards). `game` is a read-only `PlayerView`: opponents' `holding` is `None` until revealed at showdown and there is no `game.deck`. `self.state` only works for `Player` subclasses; duck-typed players use `game.get_player_snapshot(self.uid).state`.
+- Useful inside `decide`: `request.game.state` (`GameState`: `street`, `pot`, `current_bet`, `min_bet`, `last_raise_size`, `community_cards`, `small_blind`, `big_blind`, `hand_number`, `players`, `get_players_in_hand()`, `get_active_players()`), `request.game.rules.showdown.hole_cards_required`, `request.game.holding` (own hole cards). The view has no `deck`; opponents' holdings are `None` until revealed at showdown. Use `request.max_amount` for the available stack and `request.game.get_player_snapshot(self.uid).state` for the player's current snapshot.
 - Hand evaluation (scores only compare hands; strength is a win probability):
   - `maverick.utils.score_hand(cards)` → `(HandType, score)` for up to 5 cards; `Holding(cards=...).score()`, `Hand(private_cards=..., community_cards=...).score()` do the same.
   - `maverick.utils.find_highest_scoring_hand(private, community, n_private=...)` → `(cards, HandType, score)`.
@@ -55,19 +62,23 @@ Contract rules:
 
 Get this right or your bot's actions get turned into folds.
 
-**`PlayerAction.amount` is "raise-by / chips-to-add"**: the chips moved from the stack to the pot by this action, on top of what the player already put in this street. It is **not** "raise-to", **not** the pot after the action, and **not** the raise increment.
+For a BET or RAISE, **`PlayerDecision.amount` is "raise-by / chips-to-add"**:
+the requested chips from the stack, on top of what the player already put in
+this street. It is **not** "raise-to", **not** the pot after the action, and
+**not** the raise increment. The engine's recorded `PlayerAction.amount` is
+instead the number of chips that actually moved.
 
 | Action | When valid | `amount` |
 | --- | --- | --- |
-| CHECK | player's street bet == table bet | omit |
-| CALL | there is a bet to match | omit; engine adds the difference (short stack → ALL_IN) |
-| BET | table bet == 0 on this street (never pre-flop: blinds count as a bet) | `>= min_bet_amount` (the big blind) |
-| RAISE | table bet > 0 and stack covers a full min raise | `>= min_raise_amount`; includes the call portion |
-| ALL_IN | stack > 0 | omit; engine adds the whole stack |
+| CHECK | player's street bet == table bet | decision omits amount; record is 0 |
+| CALL | there is a bet to match | decision omits amount; record is call chips (short stack → ALL_IN) |
+| BET | table bet == 0 on this street (never pre-flop: blinds count as a bet) | decision amount `>= min_bet_amount` |
+| RAISE | table bet > 0 and stack covers a full min raise | decision amount `>= min_raise_amount`; includes the call portion |
+| ALL_IN | stack > 0 | decision omits amount; record is the stack |
 
 The **raise increment** (how much the table bet grows) must be at least the previous increment (`game.state.last_raise_size`); the big blind sets the first one. `min_raise_amount = table bet + last_raise_size − player's street bet`.
 
-Example, pre-flop, BB=20, player has put in 0: `RAISE amount=40` → 20 to call + 20 increment → table bet 40, increment 20. The next player with 0 in must add at least 60 to raise (40 to call + 20).
+Example, pre-flop, BB=20, player has put in 0: `PlayerResponse.raise_by(40)` → 20 to call + 20 increment → table bet 40, increment 20. The next player with 0 in must add at least 60 to raise (40 to call + 20).
 
 Other rules:
 
@@ -194,7 +205,7 @@ df = pd.DataFrame(transcriber.event_dump)  # tabular; enum columns are ints
 df["type_name"] = df["type"].map({e.value: e.name for e in GameEventType})
 ```
 
-Inside `decide_action`, read past events from `game.history` (the player's redacted history, see below). Don't hand a transcriber or collector to a player: they hold the full `Game`, which would leak hidden information. Never put a `show_hole_cards=True` transcript into a player's prompt while the game is running.
+Inside `decide`, read past events from `request.game.history` (the player's redacted history, see below). Don't hand a transcriber or collector to a player: they hold the full `Game`, which would leak hidden information. Never put a `show_hole_cards=True` transcript into a player's prompt while the game is running.
 
 **Without `GameTranscriber`:**
 - `game.history` → `list[GameEvent]` of every emitted event, in order; always recorded, no setup needed.
@@ -241,7 +252,7 @@ if __name__ == "__main__":  # required: workers are started with "spawn"
 - Modes: `"none"` (default, fast) and `"process"`; also `maverick.PlayerIsolation.NONE` / `.PROCESS`.
 - Settings resolve per setting from: `Game` argument → env vars `MAVERICK_PLAYER_ISOLATION` / `MAVERICK_DECISION_TIMEOUT` → `[tool.maverick]` table in the nearest `pyproject.toml` (`player_isolation = "process"`, `decision_timeout = 5.0`). Invalid values or unknown keys raise `ValueError`. Resolved values: `game.settings`.
 - `decision_timeout` (seconds) applies only to isolated players; a late player folds and its answer is discarded.
-- An isolated player that times out, raises in `decide_action`, returns an invalid action, or whose worker dies **folds** with a warning instead of stopping the game (a dead worker folds every remaining hand).
+- An isolated player that times out, raises in `decide`, returns an invalid response, or whose worker dies **folds** with a warning instead of stopping the game (a dead worker folds every remaining hand).
 - Requirements: players must be picklable and their class importable in a fresh interpreter (no classes defined in functions, notebooks or the REPL — `add_player` raises `TypeError`/`RuntimeError`); scripts need the `if __name__ == "__main__":` guard.
 - **The bot lives in the worker.** The object you passed to `add_player` is a copy that is never updated (except `Player.game`, the latest view). Reading `bot.some_counter` after the game gives the initial value. Get data out with state hooks:
 

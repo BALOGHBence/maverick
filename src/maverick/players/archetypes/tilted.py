@@ -1,17 +1,13 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
+from ...playerdecision import PlayerRequest, PlayerResponse
 from ...utils import estimate_holding_strength
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["TiltedBot"]
 
 
-class TiltedBot(Player):
+class TiltedBot(LegacyDecisionAdapter, Player):
     """A bot that is emotionally compromised after losses or bad beats.
 
     Uses hand strength evaluation but interprets it irrationally. Makes emotionally-
@@ -26,16 +22,12 @@ class TiltedBot(Player):
 
     cls_uid = "f78a8edbc4fc419099e7ac86c4f6f43c"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        min_bet_amount: int,
-        **_,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Make irrational, emotionally-driven decisions using hand strength poorly."""
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        min_bet_amount = request.min_bet_amount
         snapshot = game.get_player_snapshot(self.uid)
         # Evaluate hand strength but use it irrationally
         private_cards = snapshot.state.holding.cards
@@ -64,35 +56,27 @@ class TiltedBot(Player):
         # Often goes all-in on tilt, even with marginal equity
         if (
             ActionType.ALL_IN in valid_actions
-            and snapshot.state.stack < game.state.pot * 2
+            and request.max_amount < game.state.pot * 2
             and tilted_mindset
         ):
-            return PlayerAction(
-                player_uid=self.uid,
-                action_type=ActionType.ALL_IN,
-                amount=snapshot.state.stack,
-            )
+            return PlayerResponse.all_in()
 
         # Raise aggressively without much thought
         if ActionType.RAISE in valid_actions:
             # Tilt raises are often oversized
-            raise_amount = min(min_raise_amount * 3, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.RAISE, amount=raise_amount
-            )
+            raise_amount = min(min_raise_amount * 3, request.max_amount)
+            return PlayerResponse.raise_by(raise_amount)
 
         # Bet aggressively
         if ActionType.BET in valid_actions:
-            bet_amount = min(min_bet_amount * 4, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+            bet_amount = min(min_bet_amount * 4, request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Call too often (chasing losses)
         if ActionType.CALL in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+            return PlayerResponse.call()
 
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

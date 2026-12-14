@@ -1,10 +1,13 @@
 import warnings
-from abc import ABC, ABCMeta, abstractmethod
+from abc import ABC, ABCMeta
+import inspect
 from typing import TYPE_CHECKING, Any, Optional
 import uuid
+from weakref import WeakSet
 
 from .enums import ActionType
 from .playeraction import PlayerAction
+from .playerdecision import PlayerDecision, PlayerRequest, PlayerResponse
 from .playerstate import PlayerState
 from ._registered_players import registered_players
 
@@ -25,6 +28,13 @@ class PlayerMeta(ABCMeta):
 
     def __new__(metaclass, name, bases, namespace, *args, **kwargs):
         cls = super().__new__(metaclass, name, bases, namespace, *args, **kwargs)
+        if (
+            any(isinstance(base, PlayerMeta) for base in bases)
+            and not inspect.isabstract(cls)
+            and cls.decide is Player.decide
+            and cls.decide_action is Player.decide_action
+        ):
+            raise TypeError("Player subclasses must implement decide or decide_action")
         if not ABC in bases and getattr(cls, "register", True):
             # Keyed by the fully qualified name, so classes with the same name in
             # different modules don't replace each other.
@@ -119,7 +129,10 @@ class Player(metaclass=PlayerMeta):
         """
         return _uid_registry.get(uid)
 
-    @abstractmethod
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
+        """Return a response to a decision request."""
+        raise NotImplementedError
+
     def decide_action(
         self,
         *,
@@ -233,3 +246,72 @@ class Player(metaclass=PlayerMeta):
         .. versionadded:: 0.7.0
         """
         return None
+
+
+_warned_legacy_classes: WeakSet[type] = WeakSet()
+
+
+def _uses_legacy_decision(player: Any) -> bool:
+    for cls in type(player).__mro__:
+        decide = cls.__dict__.get("decide")
+        legacy = cls.__dict__.get("decide_action")
+        if callable(decide) and decide is not Player.decide:
+            return False
+        if callable(legacy) and legacy is not Player.decide_action:
+            return True
+    return not callable(getattr(player, "decide", None))
+
+
+def warn_legacy_player(player: Any) -> None:
+    """Warn once per class when the legacy interface is selected."""
+    cls = type(player)
+    if _uses_legacy_decision(player) and cls not in _warned_legacy_classes:
+        warnings.warn(
+            f"{cls.__name__}.decide_action is deprecated and will be removed in 1.0.0; implement decide instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        _warned_legacy_classes.add(cls)
+
+
+def invoke_player_decision(
+    player: Any, request: PlayerRequest, *, warn_legacy: bool = True
+) -> PlayerResponse:
+    """Call the supported decision interface, adapting legacy actions."""
+    if not _uses_legacy_decision(player):
+        response = player.decide(request)
+    else:
+        if warn_legacy:
+            warn_legacy_player(player)
+        me = request.game.me
+        legacy_call_amount = (
+            request.game.state.current_bet - me.state.current_bet
+            if me is not None
+            else request.call_amount
+        )
+        response = player.decide_action(
+            game=request.game,
+            valid_actions=list(request.valid_actions),
+            min_raise_amount=request.min_raise_amount,
+            call_amount=legacy_call_amount,
+            min_bet_amount=request.min_bet_amount,
+        )
+        if isinstance(response, PlayerAction):
+            response = PlayerResponse(
+                decision=PlayerDecision(
+                    action_type=response.action_type, amount=response.amount
+                ),
+                rationale=response.rationale,
+                payload=response.payload,
+            )
+    if not isinstance(response, PlayerResponse):
+        raise TypeError("Player decide must return a PlayerResponse")
+    return PlayerResponse.model_validate(
+        {
+            "decision": response.decision.model_dump()
+            if isinstance(response.decision, PlayerDecision)
+            else response.decision,
+            "rationale": response.rationale,
+            "payload": response.payload,
+        }
+    )

@@ -1,19 +1,21 @@
 from ..player import Player
 from ..enums import ActionType
-from ..playeraction import PlayerAction
+from ..playerdecision import PlayerRequest, PlayerResponse
+from ._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["FoldBot"]
 
 
-class FoldBot(Player):
+class FoldBot(LegacyDecisionAdapter, Player):
     """A passive bot that always folds when possible."""
 
     cls_uid = "102fbcd28bf74c598c0eefefed39e070"
 
-    def decide_action(self, *, valid_actions: list[ActionType], **_) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Always call or check if possible, otherwise fold."""
+        valid_actions = request.valid_actions
         if ActionType.FOLD in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+            return PlayerResponse.fold()
         elif ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
         assert False, "FoldBot has no valid actions to take."

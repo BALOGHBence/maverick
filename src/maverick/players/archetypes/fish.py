@@ -1,17 +1,13 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
+from ...playerdecision import PlayerRequest, PlayerResponse
 from ...utils import estimate_holding_strength
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["FishBot"]
 
 
-class FishBot(Player):
+class FishBot(LegacyDecisionAdapter, Player):
     """A generally weak or inexperienced bot that makes systematic, exploitable mistakes.
 
     Has access to hand strength evaluation but misinterprets or ignores the information.
@@ -28,16 +24,13 @@ class FishBot(Player):
 
     cls_uid = "38781a3af8c4437f94cbaa351398aee9"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        call_amount: int,
-        min_bet_amount: int,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Make exploitable mistakes characteristic of weak players, misusing hand strength."""
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        call_amount = request.call_amount
+        min_bet_amount = request.min_bet_amount
         snapshot = game.get_player_snapshot(self.uid)
         # Evaluate hand strength but use it poorly
         private_cards = snapshot.state.holding.cards
@@ -67,28 +60,24 @@ class FishBot(Player):
         # Calls too much (the fish's signature move) - ignores hand strength
         if ActionType.CALL in valid_actions:
             # Fish calls with bad odds and weak hands
-            if call_amount <= snapshot.state.stack * 0.4:
-                return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+            if call_amount <= request.max_amount * 0.4:
+                return PlayerResponse.call()
 
         # Check when possible (passive)
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
         # Occasionally bets with weird sizing, regardless of hand strength
         if ActionType.BET in valid_actions:
             # Inconsistent sizing - sometimes min bet
-            bet_amount = min(min_bet_amount, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+            bet_amount = min(min_bet_amount, request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Rarely raises (not aggressive enough), even with good hands
         if ActionType.RAISE in valid_actions and any_hand:
             # Weak raises when does raise
-            raise_amount = min(min_raise_amount, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.RAISE, amount=raise_amount
-            )
+            raise_amount = min(min_raise_amount, request.max_amount)
+            return PlayerResponse.raise_by(raise_amount)
 
         # Folds when can't call
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

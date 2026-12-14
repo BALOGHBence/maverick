@@ -8,8 +8,8 @@ comes from the worker.
 Messages from the engine:
 
 - ``("hook", name, event, delta)``: call the hook ``name``. There is no reply.
-- ``("decide", seq, delta, kwargs)``: call ``decide_action`` and reply with
-  ``{"seq", "action", "error", "hook_errors"}``.
+- ``("decide", seq, delta, request_fields)``: call ``decide`` and reply with
+  ``{"seq", "response", "error", "hook_errors"}``.
 - ``("export", seq)``: call ``export_state`` and reply with
   ``{"seq", "state", "state_error", "hook_errors"}``.
 - ``("import", seq, state)``: call ``import_state`` and reply with
@@ -32,8 +32,8 @@ from multiprocessing.connection import Connection
 from typing import Any, NamedTuple, Optional
 
 from ..events import GameEvent
-from ..player import Player
-from ..playeraction import PlayerAction
+from ..player import Player, invoke_player_decision
+from ..playerdecision import PlayerRequest
 from ..playerview import EventHistoryView, PlayerView
 from ..rules import PokerRules
 from ..state import GameState
@@ -111,17 +111,13 @@ class _Worker:
                 }
             )
 
-    def decide(self, seq: int, delta: ViewDelta, kwargs: dict[str, Any]) -> bytes:
+    def decide(self, seq: int, delta: ViewDelta, request_fields: dict[str, Any]) -> bytes:
         view = self.view(delta)
-        reply: dict[str, Any] = {"seq": seq, "action": None, "error": None}
+        reply: dict[str, Any] = {"seq": seq, "response": None, "error": None}
         try:
-            action = self.player.decide_action(game=view, **kwargs)
-            if not isinstance(action, PlayerAction):
-                raise TypeError(
-                    "decide_action must return a PlayerAction, "
-                    f"got {type(action).__name__}"
-                )
-            reply["action"] = action.model_dump(mode="json")
+            request = PlayerRequest(game=view, **request_fields)
+            response = invoke_player_decision(self.player, request, warn_legacy=False)
+            reply["response"] = response.model_dump(mode="json")
         except Exception:
             reply["error"] = traceback.format_exc()
         reply["hook_errors"] = self.take_hook_errors()

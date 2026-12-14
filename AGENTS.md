@@ -60,19 +60,19 @@ uv build
 
 **Player interface** — Every player must implement:
 ```python
-def decide_action(
-    self,
-    *,
-    game: "PlayerView",
-    valid_actions: list[ActionType],
-    min_raise_amount: int,
-    call_amount: int,
-    min_bet_amount: int,
-) -> PlayerAction: ...
+def decide(self, request: PlayerRequest) -> PlayerResponse: ...
 ```
+`PlayerRequest` from `maverick.playerdecision` carries the player's `PlayerView`
+as `request.game`, the legal actions, call/minimum wager limits and `max_amount`.
+`call_amount` is capped at the stack; the deprecated `decide_action` adapter
+continues to pass its original uncapped `call_amount`.
+Return a `PlayerResponse` containing a `PlayerDecision`; do not construct
+`PlayerAction`, which is the engine-owned record. `decide_action` remains a
+deprecated compatibility path until 1.0.0. See
+`docs/source/user_guide/player_migration.md` for migration details.
 Optional hooks: `on_event(event: GameEvent, game: PlayerView)` for every game event, and `on_<event_type>(event, game)` (e.g. `on_hand_started`) for a specific one.
 
-**Player views** (`playerview.py`) — Players never receive the live `Game`. `decide_action` and the player hooks get a `PlayerView`: a frozen, per-seat copy with `state` (redacted `GameState`), `rules`, `history`, `holding`, `me` and `get_player_snapshot()`. Other players' holdings are `None` until they are revealed at showdown, `GAME_STATE_CHANGED` payloads are redacted for player hooks and left out of `PlayerView.history`, and the deck, table and strategy objects are not reachable. `Player.game` returns the last view a player received. External `EventBus` listeners still get the full `Game`. Never pass `Game` (or anything referencing it) to player code.
+**Player views** (`playerview.py`) — Players never receive the live `Game`. `decide` receives a `PlayerRequest` whose `game` field is a `PlayerView`; player hooks receive a `PlayerView` directly. It is a frozen, per-seat copy with `state` (redacted `GameState`), `rules`, `history`, `holding`, `me` and `get_player_snapshot()`. Other players' holdings are `None` until they are revealed at showdown, `GAME_STATE_CHANGED` payloads are redacted for player hooks and left out of `PlayerView.history`, and the deck, table and strategy objects are not reachable. Action rationale and payload are visible to the acting player but redacted from other players' hooks and history. `Player.game` returns the last view a player received. External `EventBus` listeners still get the full `Game`. Never pass `Game` (or anything referencing it) to player code.
 
 **State models** (`state.py`, `playerstate.py`) — `GameState` and `PlayerState` are immutable frozen Pydantic models. `GameState` captures the full table snapshot (street, pot, community cards, positions, all player states).
 
@@ -94,7 +94,7 @@ game.event_bus.unsubscribe(token)
 
 ### Non-Obvious Semantics
 
-- **`PlayerAction.amount`** is the delta chips from the player's stack to put into the pot — it is **not** the total bet after the action. This is a common source of confusion.
+- **`PlayerDecision.amount`** for BET/RAISE is the requested chips to add now, not a raise-to amount. **`PlayerAction.amount`** is different: it records the chips that actually moved for every action (0 for FOLD/CHECK, call chips for CALL, the stack for ALL_IN, and the wager for BET/RAISE).
 - **`HandType`** is a comparable enum (`<`, `<=`, `>`, `>=` all supported).
 - **Game constructor parameters** override corresponding `PokerRules` fields if provided, enabling quick configuration without building a full rules object.
 - **`GameState` serialization** stores player class names for later reconstruction. Custom `field_serializer` handles this.
@@ -107,8 +107,8 @@ Game.start()
   → deal hole cards
   → post blinds
   → for each betting round:
-      → call player.decide_action() for each active player
-      → validate action → update pot/state → emit event
+      → call player.decide(request) for each active player
+      → build PlayerAction → validate decision → update pot/state → emit event
   → deal community cards (flop/turn/river)
   → showdown: score hands → distribute pot → emit POT_WON events
   → next hand or FINISHED

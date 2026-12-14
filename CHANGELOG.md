@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026.12.14
+
+### Added
+
+- Added `PlayerRequest`, `PlayerDecision` and `PlayerResponse` as the structured
+  input and output models for player decisions. `PlayerRequest` contains the
+  player's view, legal actions and chip limits; `PlayerResponse` can include
+  private rationale and JSON-compatible payload metadata.
+- Added the `Player.decide(request)` interface and convenience constructors on
+  `PlayerDecision` and `PlayerResponse`.
+- Added `PlayerAction.rationale` to recorded decisions.
+
+### Changed
+
+- **Breaking:** `PlayerLike` now requires `decide(request)`. The engine still
+  supports players that only implement `decide_action` during the deprecation
+  period, but emits a `DeprecationWarning`; migrate before `decide_action` is
+  removed in 1.0.0.
+- **Breaking:** Rationale and payload are private to the acting player. Other
+  players receive events and history with `rationale=None` and `payload={}`;
+  external listeners and game records retain the full values.
+- **Breaking:** `PlayerAction.amount` now records the chips actually moved for
+  every action (0 for FOLD and CHECK, capped call chips for CALL, the stack for
+  ALL_IN, and the wager for BET or RAISE). Older saves and replays may still
+  contain `None` for this field.
+- The engine now creates `PlayerAction` records, including the acting player's
+  UID and decision time, from the request and response. Legacy `PlayerAction`
+  returns from `decide_action` are converted during the compatibility period;
+  engine-owned fields replace the values supplied by the legacy player.
+- `PlayerResponse.payload` must contain JSON values in both isolation modes.
+  Isolated player responses remain subject to the 1 MB worker-message limit.
+- `PlayerRequest.call_amount` is capped at the player's stack. The deprecated
+  `decide_action` compatibility path continues to receive the original,
+  uncapped amount.
+- `PlayerAction` is now frozen.
+
 ## [0.11.0] - 2026.12.11
 
 ### Fixed

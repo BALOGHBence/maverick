@@ -6,9 +6,11 @@ myst:
 
 # Player Isolation
 
-Players never receive the live `Game`, only a {class}`~maverick.playerview.PlayerView`
-(see {doc}`custom_players`). By default, though, players run in the same Python process
-as the engine. A bot written to cheat on purpose can still reach the engine through
+Players never receive the live `Game`. The `decide` method receives a
+{class}`~maverick.playerdecision.PlayerRequest` containing a
+{class}`~maverick.playerview.PlayerView` (see {doc}`custom_players`); event hooks receive
+the view directly. By default, though, players run in the same Python process as the
+engine. A bot written to cheat on purpose can still reach the engine through
 interpreter introspection, for example `sys._getframe` or `gc.get_objects()`, and read
 the deck or the hole cards of its opponents.
 
@@ -26,8 +28,8 @@ if __name__ == "__main__":
         game.start()
 ```
 
-In process mode, the engine sends each worker a serialized copy of the player's view and
-receives the action back as JSON. The worker shares no memory with the engine, so there
+In process mode, the engine sends each worker a serialized decision request and receives
+a `PlayerResponse` back as JSON. The worker shares no memory with the engine, so there
 is no `Game`, deck or hidden holding in it to find.
 
 ## Isolation modes
@@ -81,8 +83,8 @@ running in the engine's own process can't be interrupted safely.
 An isolated player can't crash the game. The player folds, with a warning, if it:
 
 - exceeds the decision timeout,
-- raises an exception in `decide_action`,
-- returns something that is not a valid `PlayerAction`, or
+- raises an exception in `decide`,
+- returns something that is not a valid `PlayerResponse`, or
 - its worker process dies. The player then folds every hand for the rest of the game.
 
 Exceptions in event hooks are logged, as in in-process mode.
@@ -178,9 +180,9 @@ class CountingBot(CallBot):
         super().__init__(**kwargs)
         self.decisions = 0
 
-    def decide_action(self, **kwargs):
+    def decide(self, request):
         self.decisions += 1
-        return super().decide_action(**kwargs)
+        return super().decide(request)
 
     def export_state(self) -> dict:
         return {"decisions": self.decisions}
@@ -241,8 +243,10 @@ sockets. The two directions are treated differently on purpose:
 Unpickling data can run arbitrary code. If the engine unpickled replies from workers, a
 malicious bot could craft a reply that runs code in the engine's process, and from there
 read the deck or change the game. That would undo the isolation. So decisions, hook
-errors and exported states all come back as JSON, and the engine validates them, for
-example actions with `PlayerAction.model_validate`.
+errors and exported states all come back as JSON, and the engine validates decisions as
+`PlayerResponse`. A response's `payload` must contain only JSON values in both isolation
+modes. The acting player can see its own rationale and payload; the engine removes them
+from every other player's history and hooks before sending those events to workers.
 
 The same reasoning rules out `multiprocessing.Queue` for replies from workers: a queue
 unpickles every object taken out of it. A pipe lets the engine read raw bytes with
