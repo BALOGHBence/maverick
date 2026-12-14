@@ -397,7 +397,9 @@ class TestIsolatedPrivacy(unittest.TestCase):
         external = []
         game.subscribe(
             GameEventType.PLAYER_ACTION_TAKEN,
-            lambda event, _: external.append(PrivateMetadataBot.action_data(event.action)),
+            lambda event, _: external.append(
+                PrivateMetadataBot.action_data(event.action)
+            ),
         )
         try:
             game.start()
@@ -411,13 +413,15 @@ class TestIsolatedPrivacy(unittest.TestCase):
                 self.assertEqual(action["payload"], {"owner": uid})
             for player in players:
                 expected = [
-                    action
-                    if action["player_uid"] == player.uid
-                    else {
-                        "player_uid": action["player_uid"],
-                        "rationale": None,
-                        "payload": {},
-                    }
+                    (
+                        action
+                        if action["player_uid"] == player.uid
+                        else {
+                            "player_uid": action["player_uid"],
+                            "rationale": None,
+                            "payload": {},
+                        }
+                    )
                     for action in external
                 ]
                 observed = game.get_player_state(player)
@@ -827,7 +831,9 @@ class TestProxyProtocol(unittest.TestCase):
             reply["response"]["decision"]["action_type"], ActionType.CALL.value
         )
         self.assertNotIn("player_uid", reply["response"])
-        self.assertFalse(any(issubclass(w.category, DeprecationWarning) for w in caught))
+        self.assertFalse(
+            any(issubclass(w.category, DeprecationWarning) for w in caught)
+        )
 
     def test_legacy_warning_is_visible_once_in_host(self):
         proxy = ProcessPlayer(
@@ -1077,7 +1083,7 @@ class TestWorkerLoop(IsolationTestCase):
         )
         reply = self.request(engine, "decide", 1, self.delta(), fields)
         self.assertIsNone(reply["response"])
-        self.assertIn("TypeError", reply["error"])
+        self.assertIn("must return a PlayerAction, got str", reply["error"])
 
     def test_duck_typed_player(self):
         engine = self.serve(DuckPlayer("duck"))

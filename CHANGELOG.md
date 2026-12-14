@@ -36,12 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   UID and decision time, from the request and response. Legacy `PlayerAction`
   returns from `decide_action` are converted during the compatibility period;
   engine-owned fields replace the values supplied by the legacy player.
-- `PlayerResponse.payload` must contain JSON values in both isolation modes.
-  Isolated player responses remain subject to the 1 MB worker-message limit.
+- **Breaking:** `PlayerResponse.payload` must contain JSON values in both
+  isolation modes. Isolated player responses remain subject to the 1 MB
+  worker-message limit.
 - `PlayerRequest.call_amount` is capped at the player's stack. The deprecated
   `decide_action` compatibility path continues to receive the original,
   uncapped amount.
-- `PlayerAction` is now frozen.
+- **Breaking:** `PlayerAction` is now frozen.
 
 ## [0.11.0] - 2026.12.11
 

@@ -1,6 +1,5 @@
 import warnings
 from abc import ABC, ABCMeta
-import inspect
 from typing import TYPE_CHECKING, Any, Optional
 import uuid
 from weakref import WeakSet
@@ -21,6 +20,16 @@ __all__ = ["Player"]
 _uid_registry: dict[str, type["Player"]] = {}
 
 
+def _default_decision_method(func: Any) -> Any:
+    """Mark one of ``Player``'s own decision methods as not implemented."""
+    func._maverick_default_decision = True
+    return func
+
+
+def _is_default(func: Any) -> bool:
+    return getattr(func, "_maverick_default_decision", False)
+
+
 class PlayerMeta(ABCMeta):
 
     def __init__(self, name, bases, namespace, *args, **kwargs):
@@ -28,13 +37,14 @@ class PlayerMeta(ABCMeta):
 
     def __new__(metaclass, name, bases, namespace, *args, **kwargs):
         cls = super().__new__(metaclass, name, bases, namespace, *args, **kwargs)
-        if (
-            any(isinstance(base, PlayerMeta) for base in bases)
-            and not inspect.isabstract(cls)
-            and cls.decide is Player.decide
-            and cls.decide_action is Player.decide_action
+        # A player must implement ``decide`` or the deprecated ``decide_action``.
+        # Neither is abstract on its own, so a class that implements neither is
+        # marked abstract here: it can't be instantiated, like before ``decide``
+        # was introduced, and intermediate base classes stay allowed.
+        if _is_default(getattr(cls, "decide", None)) and _is_default(
+            getattr(cls, "decide_action", None)
         ):
-            raise TypeError("Player subclasses must implement decide or decide_action")
+            cls.__abstractmethods__ = cls.__abstractmethods__ | {"decide"}
         if not ABC in bases and getattr(cls, "register", True):
             # Keyed by the fully qualified name, so classes with the same name in
             # different modules don't replace each other.
@@ -129,10 +139,12 @@ class Player(metaclass=PlayerMeta):
         """
         return _uid_registry.get(uid)
 
+    @_default_decision_method
     def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Return a response to a decision request."""
         raise NotImplementedError
 
+    @_default_decision_method
     def decide_action(
         self,
         *,
@@ -274,44 +286,71 @@ def warn_legacy_player(player: Any) -> None:
         _warned_legacy_classes.add(cls)
 
 
+class InvalidPlayerResponse(TypeError):
+    """A player returned something that is not a valid decision.
+
+    The engine folds the player's hand. Exceptions raised by the player's own code
+    are not wrapped and propagate, as they did before ``decide`` was introduced.
+    """
+
+
+def _to_response(result: Any) -> PlayerResponse:
+    """Validate what a player returned."""
+    try:
+        if not isinstance(result, PlayerResponse):
+            raise TypeError(
+                f"decide must return a PlayerResponse, got {type(result).__name__}"
+            )
+        # Validate again: a response built with model_construct, or changed
+        # after it was created, skips validation.
+        return PlayerResponse.model_validate(result.model_dump())
+    except (TypeError, ValueError) as exc:
+        raise InvalidPlayerResponse(str(exc)) from exc
+
+
 def invoke_player_decision(
     player: Any, request: PlayerRequest, *, warn_legacy: bool = True
 ) -> PlayerResponse:
-    """Call the supported decision interface, adapting legacy actions."""
+    """Call the player's decision method and return a validated response.
+
+    Players that only implement the deprecated ``decide_action`` are called with
+    the old keyword arguments, and a returned ``PlayerAction`` is converted.
+
+    Raises
+    ------
+    InvalidPlayerResponse
+        If the player returned something that is not a valid response.
+    """
     if not _uses_legacy_decision(player):
-        response = player.decide(request)
-    else:
-        if warn_legacy:
-            warn_legacy_player(player)
-        me = request.game.me
-        legacy_call_amount = (
-            request.game.state.current_bet - me.state.current_bet
-            if me is not None
-            else request.call_amount
-        )
-        response = player.decide_action(
-            game=request.game,
-            valid_actions=list(request.valid_actions),
-            min_raise_amount=request.min_raise_amount,
-            call_amount=legacy_call_amount,
-            min_bet_amount=request.min_bet_amount,
-        )
-        if isinstance(response, PlayerAction):
-            response = PlayerResponse(
-                decision=PlayerDecision(
-                    action_type=response.action_type, amount=response.amount
-                ),
-                rationale=response.rationale,
-                payload=response.payload,
-            )
-    if not isinstance(response, PlayerResponse):
-        raise TypeError("Player decide must return a PlayerResponse")
-    return PlayerResponse.model_validate(
-        {
-            "decision": response.decision.model_dump()
-            if isinstance(response.decision, PlayerDecision)
-            else response.decision,
-            "rationale": response.rationale,
-            "payload": response.payload,
-        }
+        return _to_response(player.decide(request))
+    if warn_legacy:
+        warn_legacy_player(player)
+    me = request.game.me
+    legacy_call_amount = (
+        request.game.state.current_bet - me.state.current_bet
+        if me is not None
+        else request.call_amount
     )
+    result = player.decide_action(
+        game=request.game,
+        valid_actions=list(request.valid_actions),
+        min_raise_amount=request.min_raise_amount,
+        call_amount=legacy_call_amount,
+        min_bet_amount=request.min_bet_amount,
+    )
+    if not isinstance(result, PlayerAction):
+        raise InvalidPlayerResponse(
+            f"decide_action must return a PlayerAction, got {type(result).__name__}"
+        )
+    try:
+        # The engine sets player_uid and decision_time_seconds itself.
+        response = PlayerResponse(
+            decision=PlayerDecision(
+                action_type=result.action_type, amount=result.amount
+            ),
+            rationale=result.rationale,
+            payload=result.payload,
+        )
+    except ValueError as exc:
+        raise InvalidPlayerResponse(str(exc)) from exc
+    return _to_response(response)

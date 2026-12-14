@@ -7,11 +7,10 @@ to participate in a Texas Hold'em poker game.
 
 from typing import TYPE_CHECKING, Optional, Protocol, runtime_checkable
 
-from .playerdecision import PlayerRequest, PlayerResponse
-
 if TYPE_CHECKING:  # pragma: no cover
     from .game import Game
     from .events import GameEvent
+    from .playerdecision import PlayerRequest, PlayerResponse
 
 __all__ = ["PlayerLike", "EventHandler"]
 
@@ -45,4 +44,4 @@ class PlayerLike(Protocol):
     uid: Optional[str]
     name: Optional[str]
 
-    def decide(self, request: PlayerRequest) -> PlayerResponse: ...
+    def decide(self, request: "PlayerRequest") -> "PlayerResponse": ...

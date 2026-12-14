@@ -53,7 +53,9 @@ def prepared_game(response):
     "action", [ActionType.FOLD, ActionType.CHECK, ActionType.CALL, ActionType.ALL_IN]
 )
 def test_decision_normalizes_stray_amount_from_json(action):
-    decision = PlayerDecision.model_validate({"action_type": action.value, "amount": -1})
+    decision = PlayerDecision.model_validate(
+        {"action_type": action.value, "amount": -1}
+    )
     assert decision.amount is None
 
 
@@ -202,6 +204,64 @@ def test_new_method_rejects_non_response_and_folds(response):
     action = next(e.action for e in reversed(game.history) if e.action is not None)
     assert action.action_type == ActionType.FOLD
     assert action.amount == 0
+
+
+def test_exceptions_from_player_code_propagate():
+    class Broken(ScriptedPlayer):
+        def decide(self, request):
+            raise RuntimeError("bug in the bot")
+
+    game = Game(small_blind=1, big_blind=2, max_hands=1, first_button_position=0)
+    for p in (
+        Broken(uid="p1", name="P1", response=None),
+        ScriptedPlayer(uid="p2", name="P2", response=PlayerResponse.fold()),
+    ):
+        game.add_player(p, state=PlayerState(stack=100))
+    with pytest.raises(RuntimeError, match="bug in the bot"):
+        game.start()
+
+
+def test_legacy_action_that_is_not_a_valid_decision_folds():
+    class LegacyRaiser(ScriptedPlayer):
+        def decide_action(self, **_):
+            return PlayerAction(player_uid=self.uid, action_type=ActionType.RAISE)
+
+    game = Game(small_blind=1, big_blind=2, max_hands=1, first_button_position=0)
+    game.add_player(
+        LegacyRaiser(uid="p1", name="P1", response=None), state=PlayerState(stack=100)
+    )
+    game.add_player(
+        ScriptedPlayer(uid="p2", name="P2", response=PlayerResponse.fold()),
+        state=PlayerState(stack=100),
+    )
+    game._initialize_game()
+    game._start_new_hand()
+    game._deal_hole_cards()
+    game._post_blinds()
+    with pytest.warns(UserWarning, match="failed to decide"):
+        game._take_action_from_current_player()
+    action = next(e.action for e in reversed(game.history) if e.action is not None)
+    assert action.action_type == ActionType.FOLD
+
+
+def test_player_without_a_decision_method_is_abstract():
+    class Base(Player):
+        def helper(self) -> int:
+            return 1
+
+    class Concrete(Base):
+        def decide(self, request):
+            return PlayerResponse.fold()
+
+    class Legacy(Base):
+        def decide_action(self, **_):
+            return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+
+    for cls in (Player, Base):
+        with pytest.raises(TypeError, match="abstract"):
+            cls(name="x")
+    assert Concrete(name="c").helper() == 1
+    assert Legacy(name="l").helper() == 1
 
 
 def test_private_metadata_in_hooks_and_history_even_after_showdown():

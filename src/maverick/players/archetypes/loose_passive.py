@@ -23,7 +23,6 @@ class LoosePassiveBot(LegacyDecisionAdapter, Player):
 
     def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Call frequently with many hands using hand strength poorly, rarely raise."""
-        game = request.game
         valid_actions = request.valid_actions
         min_bet_amount = request.min_bet_amount
         # NOTE: Loose passive doesn't rely on hand strength estimation. In fact it doesn't

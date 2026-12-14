@@ -1,3 +1,4 @@
+import warnings
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -22,6 +23,17 @@ class LegacyDecisionAdapter:
         min_bet_amount: int = 0,
         **_: Any,
     ) -> PlayerAction:
+        """Deprecated: call :meth:`decide` with a :class:`PlayerRequest` instead.
+
+        .. deprecated:: 0.12.0
+            Will be removed in 1.0.0.
+        """
+        warnings.warn(
+            f"{type(self).__name__}.decide_action is deprecated and will be removed "
+            "in 1.0.0; call decide instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         max_amount = 0
         if game is not None:
             snapshot = game.get_player_snapshot(self.uid)

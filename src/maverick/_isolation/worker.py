@@ -111,7 +111,9 @@ class _Worker:
                 }
             )
 
-    def decide(self, seq: int, delta: ViewDelta, request_fields: dict[str, Any]) -> bytes:
+    def decide(
+        self, seq: int, delta: ViewDelta, request_fields: dict[str, Any]
+    ) -> bytes:
         view = self.view(delta)
         reply: dict[str, Any] = {"seq": seq, "response": None, "error": None}
         try:

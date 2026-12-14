@@ -36,7 +36,7 @@ from .events import GameEvent
 from .holding import Holding
 from .protocol import PlayerLike, EventHandler
 from .state import GameState
-from .player import Player, invoke_player_decision
+from .player import InvalidPlayerResponse, Player, invoke_player_decision
 from .playeraction import PlayerAction
 from .playerdecision import PlayerRequest
 from .playerstate import PlayerState, PlayerSnapshot
@@ -1598,7 +1598,7 @@ class Game:
                 payload=response.payload,
                 decision_time_seconds=time.perf_counter() - _t0,
             )
-        except Exception as exc:
+        except (PlayerFailure, InvalidPlayerResponse) as exc:
             self._log(
                 f"Player {current_player.name} failed to decide, folding. {exc}",
                 logging.WARNING,
@@ -1999,7 +1999,8 @@ class Game:
 
         # Emit player action event after all state mutations
         chips_moved = (
-            current_snapshot.state.stack - self._get_snapshot(current_player).state.stack
+            current_snapshot.state.stack
+            - self._get_snapshot(current_player).state.stack
         )
         action = action.model_copy(update={"amount": chips_moved})
         self._emit(

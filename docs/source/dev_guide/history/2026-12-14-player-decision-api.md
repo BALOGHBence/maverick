@@ -9,7 +9,7 @@ myst:
 | | |
 |---|---|
 | **Date** | 2026-12-14 |
-| **PR / Issues** | [#130](https://github.com/BALOGHBence/maverick/issues/130) |
+| **PR / Issues** | [#131](https://github.com/BALOGHBence/maverick/pull/131), [#130](https://github.com/BALOGHBence/maverick/issues/130) |
 | **Version** | 0.12.0 |
 | **Breaking** | Yes |
 
@@ -58,13 +58,38 @@ which remains the engine's canonical record. The rationale and payload
 redaction policy and ownership of action fields are recorded in
 {doc}`design decisions <../design_decisions>`.
 
+Neither `decide` nor `decide_action` is abstract, because a player may implement
+either one during the deprecation period. Instead, `PlayerMeta` marks `decide` as
+abstract on any class that implements neither. `Player` and intermediate base
+classes therefore stay abstract and can't be instantiated, as before. Checking at
+class definition time was rejected, because it forbids helper base classes.
+
+Only an invalid response folds the player: a wrong return type, or a decision
+that fails validation (`InvalidPlayerResponse`), and failures of isolated players
+(`PlayerFailure`). Exceptions raised by the code of an in-process player
+propagate, as they did with `decide_action`, so bugs in bots are not hidden
+behind a fold.
+
 ### Testing
 
-Documentation and examples were updated to describe the new contract. Model
-and engine behavior is covered by the implementation's focused tests.
+`tests/test_player_decision.py` covers the models, the engine flow, legacy
+players and legacy returns, invalid responses, exceptions from player code,
+abstract player classes, rationale and payload privacy, and recorded amounts.
+`tests/test_isolation.py` covers the same contract for isolated players. The
+archetype tests call `decide` directly.
 
 ### Follow-ups and known limitations
 
 `decide_action`, legacy `PlayerAction` returns, the `player_id` alias and
 `ClosedDict` remain temporary compatibility features and are scheduled for
 removal in 1.0.0.
+
+- `ActionType` values are integers (`auto()`), so the JSON schema of
+  `PlayerDecision` offers an LLM the numbers 1 to 6. Their meaning is only in the
+  description. String values would be clearer, but change how actions are
+  serialized in save games and replays.
+- Some older coverage tests still call `decide_action` on built-in bots directly.
+  They go through the compatibility adapter and should move to `decide` before
+  1.0.0.
+- The saved outputs of `docs/source/examples/llm_as_player.ipynb` were removed.
+  Re-run the notebook with an LLM backend to restore them.

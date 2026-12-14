@@ -19,28 +19,88 @@ __all__ = ["PlayerRequest", "PlayerDecision", "PlayerResponse"]
 
 
 class PlayerRequest(BaseModel):
-    """Information available to a player for a single decision."""
+    """Everything the engine gives a player for a single decision.
+
+    The engine builds a request each time a player has to act and passes it to
+    :meth:`~maverick.player.Player.decide`. All amounts are chips the player would
+    move from their stack into the pot right now, like
+    :attr:`PlayerDecision.amount`.
+
+    Fields
+    ------
+    game : PlayerView
+        A read-only view of the game from this player's perspective.
+    valid_actions : tuple[ActionType, ...]
+        The actions the player may take.
+    call_amount : int
+        Chips to add to call the current bet, capped at the player's stack.
+    min_bet_amount : int
+        Chips to add for a minimum bet.
+    min_raise_amount : int
+        Chips to add for a minimum raise.
+    max_amount : int
+        The most chips the player can add, which is their stack.
+
+    .. versionadded:: 0.12.0
+    """
 
     model_config = ConfigDict(frozen=True, arbitrary_types_allowed=True)
 
-    game: PlayerView
-    valid_actions: tuple[ActionType, ...]
-    call_amount: int
-    min_bet_amount: int
-    min_raise_amount: int
-    max_amount: int
+    game: PlayerView = Field(
+        ..., description="A read-only view of the game from this player's perspective."
+    )
+    valid_actions: tuple[ActionType, ...] = Field(
+        ..., description="The actions the player may take."
+    )
+    call_amount: int = Field(
+        ...,
+        description="Chips to add to call the current bet, capped at the stack.",
+    )
+    min_bet_amount: int = Field(..., description="Chips to add for a minimum bet.")
+    min_raise_amount: int = Field(..., description="Chips to add for a minimum raise.")
+    max_amount: int = Field(
+        ..., description="The most chips the player can add (their stack)."
+    )
 
     def can(self, action_type: ActionType) -> bool:
+        """Return whether ``action_type`` is one of the valid actions."""
         return action_type in self.valid_actions
 
 
 class PlayerDecision(BaseModel):
-    """The player's choice, without engine-owned metadata."""
+    """The action a player chooses, and nothing else.
+
+    It has no identity, timing, rationale or payload fields, so it can be used
+    directly as the structured output schema of an LLM.
+
+    For BET and RAISE, ``amount`` is required and must be positive. For the other
+    actions the engine works out the chips itself, so ``amount`` is set to
+    ``None`` whatever was given. Limits such as the minimum raise are checked by
+    the engine, against the request.
+
+    Fields
+    ------
+    action_type : ActionType
+        The action to take.
+    amount : Optional[int]
+        For BET and RAISE, the chips to move from the stack into the pot. This is
+        NOT the total bet after the action. ``None`` for all other actions.
+
+    .. versionadded:: 0.12.0
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    action_type: ActionType
-    amount: Optional[int] = Field(default=None, ge=0)
+    action_type: ActionType = Field(..., description="The action to take.")
+    amount: Optional[int] = Field(
+        default=None,
+        ge=0,
+        description=(
+            "Only for BET and RAISE: the chips to move from your stack into the "
+            "pot. This is NOT the total bet after the action. Null for FOLD, "
+            "CHECK, CALL and ALL_IN."
+        ),
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -70,37 +130,64 @@ class PlayerDecision(BaseModel):
 
     @classmethod
     def fold(cls) -> "PlayerDecision":
+        """Fold."""
         return cls(action_type=ActionType.FOLD)
 
     @classmethod
     def check(cls) -> "PlayerDecision":
+        """Check."""
         return cls(action_type=ActionType.CHECK)
 
     @classmethod
     def call(cls) -> "PlayerDecision":
+        """Call the current bet."""
         return cls(action_type=ActionType.CALL)
 
     @classmethod
     def bet(cls, amount: int) -> "PlayerDecision":
+        """Bet ``amount`` chips."""
         return cls(action_type=ActionType.BET, amount=amount)
 
     @classmethod
     def raise_by(cls, amount: int) -> "PlayerDecision":
+        """Raise by moving ``amount`` chips from the stack into the pot."""
         return cls(action_type=ActionType.RAISE, amount=amount)
 
     @classmethod
     def all_in(cls) -> "PlayerDecision":
+        """Move the whole stack into the pot."""
         return cls(action_type=ActionType.ALL_IN)
 
 
 class PlayerResponse(BaseModel):
-    """A player's decision and private metadata."""
+    """What a player returns from :meth:`~maverick.player.Player.decide`.
+
+    The engine records the response as a :class:`~maverick.playeraction.PlayerAction`.
+    The rationale and the payload are private: other players never see them, not
+    even after showdown. External event listeners, replays and save games do.
+
+    Fields
+    ------
+    decision : PlayerDecision
+        The chosen action.
+    rationale : Optional[str]
+        A short, human-readable explanation of the decision.
+    payload : dict[str, JsonValue]
+        Free-form, machine-readable data, such as token usage or equity estimates.
+        It may contain only JSON values.
+
+    .. versionadded:: 0.12.0
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    decision: PlayerDecision
-    rationale: Optional[str] = None
-    payload: dict[str, JsonValue] = Field(default_factory=dict)
+    decision: PlayerDecision = Field(..., description="The chosen action.")
+    rationale: Optional[str] = Field(
+        default=None, description="A short explanation of the decision."
+    )
+    payload: dict[str, JsonValue] = Field(
+        default_factory=dict, description="Free-form JSON data."
+    )
 
     _validate_payload = field_validator("payload", mode="before")(validate_json_payload)
 
@@ -111,6 +198,7 @@ class PlayerResponse(BaseModel):
         rationale: Optional[str] = None,
         payload: Optional[dict[str, JsonValue]] = None,
     ) -> "PlayerResponse":
+        """Respond with a fold."""
         return cls(
             decision=PlayerDecision.fold(),
             rationale=rationale,
@@ -124,6 +212,7 @@ class PlayerResponse(BaseModel):
         rationale: Optional[str] = None,
         payload: Optional[dict[str, JsonValue]] = None,
     ) -> "PlayerResponse":
+        """Respond with a check."""
         return cls(
             decision=PlayerDecision.check(),
             rationale=rationale,
@@ -137,6 +226,7 @@ class PlayerResponse(BaseModel):
         rationale: Optional[str] = None,
         payload: Optional[dict[str, JsonValue]] = None,
     ) -> "PlayerResponse":
+        """Respond with a call."""
         return cls(
             decision=PlayerDecision.call(),
             rationale=rationale,
@@ -151,6 +241,7 @@ class PlayerResponse(BaseModel):
         rationale: Optional[str] = None,
         payload: Optional[dict[str, JsonValue]] = None,
     ) -> "PlayerResponse":
+        """Respond with a bet of ``amount`` chips."""
         return cls(
             decision=PlayerDecision.bet(amount),
             rationale=rationale,
@@ -165,6 +256,7 @@ class PlayerResponse(BaseModel):
         rationale: Optional[str] = None,
         payload: Optional[dict[str, JsonValue]] = None,
     ) -> "PlayerResponse":
+        """Respond with a raise that moves ``amount`` chips into the pot."""
         return cls(
             decision=PlayerDecision.raise_by(amount),
             rationale=rationale,
@@ -178,6 +270,7 @@ class PlayerResponse(BaseModel):
         rationale: Optional[str] = None,
         payload: Optional[dict[str, JsonValue]] = None,
     ) -> "PlayerResponse":
+        """Respond with an all-in."""
         return cls(
             decision=PlayerDecision.all_in(),
             rationale=rationale,
