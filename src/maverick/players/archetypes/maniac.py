@@ -1,16 +1,12 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from ...playerdecision import PlayerRequest, PlayerResponse
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["ManiacBot"]
 
 
-class ManiacBot(Player):
+class ManiacBot(LegacyDecisionAdapter, Player):
     """A bot that is ultra-aggressive and unpredictable.
 
     Has access to hand strength evaluation but largely ignores it in favor of
@@ -25,17 +21,12 @@ class ManiacBot(Player):
 
     cls_uid = "59e513d214354d499983ede7741d6c8e"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        min_bet_amount: int,
-        **_,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Bet or raise aggressively at every opportunity, largely ignoring hand strength."""
-        snapshot = game.get_player_snapshot(self.uid)
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        min_bet_amount = request.min_bet_amount
         # NOTE: ManiacBot doesn't rely on hand strength estimation. In fact it doesn't
         # even look at the cards at all. It just plays everything aggressively.
 
@@ -44,37 +35,27 @@ class ManiacBot(Player):
             # Maniac raises big - typically 2x minimum raise or 5x BB, whichever is larger
             # min_raise_amount is the minimum raise-by increment
             raise_by_amount = max(min_raise_amount * 2, game.state.big_blind * 5)
-            raise_by_amount = min(raise_by_amount, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid,
-                action_type=ActionType.RAISE,
-                amount=raise_by_amount,
-            )
+            raise_by_amount = min(raise_by_amount, request.max_amount)
+            return PlayerResponse.raise_by(raise_by_amount)
 
         # Bet aggressively
         if ActionType.BET in valid_actions:
-            bet_amount = min(min_bet_amount * 5, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+            bet_amount = min(min_bet_amount * 5, request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Will even go all-in on marginal situations
         if (
             ActionType.ALL_IN in valid_actions
-            and snapshot.state.stack <= game.state.pot * 2
+            and request.max_amount <= game.state.pot * 2
         ):
-            return PlayerAction(
-                player_uid=self.uid,
-                action_type=ActionType.ALL_IN,
-                amount=snapshot.state.stack,
-            )
+            return PlayerResponse.all_in()
 
         # Call if can't raise or bet
         if ActionType.CALL in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+            return PlayerResponse.call()
 
         # Even check is better than fold for a maniac
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

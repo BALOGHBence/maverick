@@ -1,11 +1,11 @@
 """Tests for archetype player decision logic covering all branches."""
 
+import sys
 import unittest
 from unittest.mock import Mock, patch
 
-from maverick import Card, Suit, Rank, Holding
+from maverick import Card, Suit, Rank, PlayerRequest, PlayerResponse
 from maverick.enums import ActionType
-from maverick.playerstate import PlayerState
 from maverick.players import (
     TightAggressiveBot,
     LooseAggressiveBot,
@@ -22,6 +22,9 @@ from maverick.players import (
     HeroCallerBot,
     ScaredMoneyBot,
     WhaleBot,
+    AggressiveBot,
+    CallBot,
+    FoldBot,
 )
 
 
@@ -48,6 +51,119 @@ def _make_game(
     return game
 
 
+def _decide(
+    bot,
+    *,
+    game,
+    valid_actions,
+    min_raise_amount=0,
+    call_amount=0,
+    min_bet_amount=0,
+):
+    """Ask ``bot`` for a decision and return it."""
+    request = PlayerRequest.model_construct(
+        game=game,
+        valid_actions=tuple(valid_actions),
+        min_raise_amount=min_raise_amount,
+        call_amount=call_amount,
+        min_bet_amount=min_bet_amount,
+        max_amount=game.get_player_snapshot.return_value.state.stack,
+    )
+    response = bot.decide(request)
+    assert isinstance(response, PlayerResponse)
+    return response.decision
+
+
+class TestRequestDecisions(unittest.TestCase):
+    def test_all_builtins_return_responses(self) -> None:
+        classes = (
+            FoldBot,
+            CallBot,
+            AggressiveBot,
+            TightAggressiveBot,
+            LooseAggressiveBot,
+            TightPassiveBot,
+            LoosePassiveBot,
+            ManiacBot,
+            TiltedBot,
+            BullyBot,
+            GrinderBot,
+            GTOBot,
+            SharkBot,
+            FishBot,
+            ABCBot,
+            HeroCallerBot,
+            ScaredMoneyBot,
+            WhaleBot,
+        )
+        request = PlayerRequest.model_construct(
+            game=_make_game(),
+            valid_actions=(ActionType.CHECK,),
+            min_raise_amount=10,
+            call_amount=0,
+            min_bet_amount=10,
+            max_amount=500,
+        )
+        for cls in classes:
+            with self.subTest(bot=cls.__name__):
+                bot = _make_bot(cls)
+                module = sys.modules[cls.__module__]
+                with patch.object(
+                    module, "estimate_holding_strength", return_value=0.5, create=True
+                ):
+                    response = bot.decide(request)
+                self.assertIsInstance(response, PlayerResponse)
+                self.assertEqual(response.decision.action_type, ActionType.CHECK)
+                self.assertIsNone(response.decision.amount)
+
+    def test_request_amounts_control_aggressive_sizing(self) -> None:
+        request = PlayerRequest.model_construct(
+            game=_make_game(stack=500, big_blind=10),
+            valid_actions=(ActionType.RAISE, ActionType.CALL),
+            min_raise_amount=25,
+            call_amount=10,
+            min_bet_amount=10,
+            max_amount=20,
+        )
+        response = _make_bot(AggressiveBot).decide(request)
+        self.assertEqual(response.decision.action_type, ActionType.CALL)
+
+        response = _make_bot(ManiacBot).decide(request)
+        self.assertEqual(response.decision.action_type, ActionType.RAISE)
+        self.assertEqual(response.decision.amount, 20)
+
+    def test_simple_bots_accept_legacy_calls_without_game(self) -> None:
+        for cls, action_type in (
+            (FoldBot, ActionType.FOLD),
+            (CallBot, ActionType.CALL),
+        ):
+            with self.subTest(bot=cls.__name__):
+                with self.assertWarns(DeprecationWarning):
+                    action = _make_bot(cls).decide_action(valid_actions=[action_type])
+                self.assertEqual(action.action_type, action_type)
+
+    def test_strategies_reject_a_call_exceeding_the_stack(self) -> None:
+        game = _make_game(pot=1000, current_bet=200, stack=50)
+        game.get_player_snapshot.return_value.state.current_bet = 0
+        request = PlayerRequest.model_construct(
+            game=game,
+            valid_actions=(ActionType.CALL, ActionType.FOLD),
+            min_raise_amount=250,
+            call_amount=50,
+            min_bet_amount=10,
+            max_amount=50,
+        )
+        for cls in (ABCBot, GTOBot, GrinderBot, SharkBot, TightAggressiveBot):
+            with self.subTest(bot=cls.__name__):
+                with patch.object(
+                    sys.modules[cls.__module__],
+                    "estimate_holding_strength",
+                    return_value=0.8,
+                ):
+                    response = _make_bot(cls).decide(request)
+                self.assertEqual(response.decision.action_type, ActionType.FOLD)
+
+
 # ---------------------------------------------------------------------------
 # ABCBot
 # ---------------------------------------------------------------------------
@@ -61,7 +177,8 @@ class TestABCBotDecisions(unittest.TestCase):
     def test_bets_with_strong_hand(self, _mock):
         bot = _make_bot(ABCBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -76,7 +193,8 @@ class TestABCBotDecisions(unittest.TestCase):
     def test_raises_with_strong_hand_when_no_bet(self, _mock):
         bot = _make_bot(ABCBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -92,7 +210,8 @@ class TestABCBotDecisions(unittest.TestCase):
         bot = _make_bot(ABCBot)
         # call_amount * 3 <= pot: 10 * 3 = 30 <= 100
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -108,7 +227,8 @@ class TestABCBotDecisions(unittest.TestCase):
         bot = _make_bot(ABCBot)
         # call_amount * 3 > pot: 50 * 3 = 150 > 100
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -123,7 +243,8 @@ class TestABCBotDecisions(unittest.TestCase):
     def test_checks_when_available(self, _mock):
         bot = _make_bot(ABCBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -138,7 +259,8 @@ class TestABCBotDecisions(unittest.TestCase):
     def test_folds_as_fallback(self, _mock):
         bot = _make_bot(ABCBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -157,7 +279,8 @@ class TestABCBotDecisions(unittest.TestCase):
             Card(suit=Suit.DIAMONDS, rank=Rank.FIVE),
         ]
         game = _make_game(community_cards=community)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -185,7 +308,8 @@ class TestTightAggressiveBotDecisions(unittest.TestCase):
     def test_raises_with_strong_hand(self, _mock):
         bot = _make_bot(TightAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -201,7 +325,8 @@ class TestTightAggressiveBotDecisions(unittest.TestCase):
     def test_bets_with_strong_hand_when_no_raise(self, _mock):
         bot = _make_bot(TightAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -218,7 +343,8 @@ class TestTightAggressiveBotDecisions(unittest.TestCase):
         bot = _make_bot(TightAggressiveBot)
         # call_amount * 3 <= pot: 10 * 3 = 30 <= 100
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -234,7 +360,8 @@ class TestTightAggressiveBotDecisions(unittest.TestCase):
     def test_checks_when_available(self, _mock):
         bot = _make_bot(TightAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -250,7 +377,8 @@ class TestTightAggressiveBotDecisions(unittest.TestCase):
     def test_folds_as_fallback(self, _mock):
         bot = _make_bot(TightAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -267,7 +395,8 @@ class TestTightAggressiveBotDecisions(unittest.TestCase):
         bot = _make_bot(TightAggressiveBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -292,7 +421,8 @@ class TestLooseAggressiveBotDecisions(unittest.TestCase):
     def test_raises_with_any_equity(self, _mock):
         bot = _make_bot(LooseAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -308,7 +438,8 @@ class TestLooseAggressiveBotDecisions(unittest.TestCase):
     def test_bets_with_any_equity_when_no_raise(self, _mock):
         bot = _make_bot(LooseAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -324,7 +455,8 @@ class TestLooseAggressiveBotDecisions(unittest.TestCase):
     def test_calls_when_equity_too_low_to_raise(self, _mock):
         bot = _make_bot(LooseAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -340,7 +472,8 @@ class TestLooseAggressiveBotDecisions(unittest.TestCase):
     def test_checks_when_available(self, _mock):
         bot = _make_bot(LooseAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -356,7 +489,8 @@ class TestLooseAggressiveBotDecisions(unittest.TestCase):
     def test_folds_as_last_resort(self, _mock):
         bot = _make_bot(LooseAggressiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -373,7 +507,8 @@ class TestLooseAggressiveBotDecisions(unittest.TestCase):
         bot = _make_bot(LooseAggressiveBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -398,7 +533,8 @@ class TestTightPassiveBotDecisions(unittest.TestCase):
     def test_checks_when_available_despite_strong_hand(self, _mock):
         bot = _make_bot(TightPassiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK, ActionType.BET],
             min_raise_amount=10,
@@ -414,7 +550,8 @@ class TestTightPassiveBotDecisions(unittest.TestCase):
         # call_amount <= stack * 0.1: 10 <= 500 * 0.1 = 50
         bot = _make_bot(TightPassiveBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -430,7 +567,8 @@ class TestTightPassiveBotDecisions(unittest.TestCase):
         # call_amount > stack * 0.1: 100 > 500 * 0.1 = 50
         bot = _make_bot(TightPassiveBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -445,7 +583,8 @@ class TestTightPassiveBotDecisions(unittest.TestCase):
     def test_folds_with_weak_hand(self, _mock):
         bot = _make_bot(TightPassiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -461,7 +600,8 @@ class TestTightPassiveBotDecisions(unittest.TestCase):
         bot = _make_bot(TightPassiveBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -481,7 +621,8 @@ class TestLoosePassiveBotDecisions(unittest.TestCase):
     def test_checks_when_available(self):
         bot = _make_bot(LoosePassiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK, ActionType.BET],
             min_bet_amount=10,
@@ -491,7 +632,8 @@ class TestLoosePassiveBotDecisions(unittest.TestCase):
     def test_calls_when_no_check(self):
         bot = _make_bot(LoosePassiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_bet_amount=10,
@@ -501,7 +643,8 @@ class TestLoosePassiveBotDecisions(unittest.TestCase):
     def test_bets_when_only_option(self):
         bot = _make_bot(LoosePassiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET],
             min_bet_amount=10,
@@ -511,7 +654,8 @@ class TestLoosePassiveBotDecisions(unittest.TestCase):
     def test_bets_amount_capped_at_stack(self):
         bot = _make_bot(LoosePassiveBot, stack=5)
         game = _make_game(stack=5)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET],
             min_bet_amount=10,
@@ -522,7 +666,8 @@ class TestLoosePassiveBotDecisions(unittest.TestCase):
     def test_folds_when_only_option(self):
         bot = _make_bot(LoosePassiveBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_bet_amount=10,
@@ -540,7 +685,8 @@ class TestManiacBotDecisions(unittest.TestCase):
     def test_always_raises_when_available(self):
         bot = _make_bot(ManiacBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -551,7 +697,8 @@ class TestManiacBotDecisions(unittest.TestCase):
     def test_bets_when_no_raise(self):
         bot = _make_bot(ManiacBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -563,7 +710,8 @@ class TestManiacBotDecisions(unittest.TestCase):
         # stack <= pot * 2: 50 <= 100 * 2 = 200 ✓
         bot = _make_bot(ManiacBot, stack=50)
         game = _make_game(pot=100, stack=50)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.ALL_IN, ActionType.CALL],
             min_raise_amount=10,
@@ -575,7 +723,8 @@ class TestManiacBotDecisions(unittest.TestCase):
         # stack > pot * 2: 1000 > 100 * 2 = 200
         bot = _make_bot(ManiacBot, stack=1000)
         game = _make_game(pot=100, stack=1000)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.ALL_IN, ActionType.CALL],
             min_raise_amount=10,
@@ -586,7 +735,8 @@ class TestManiacBotDecisions(unittest.TestCase):
     def test_calls_when_cannot_raise_or_bet(self):
         bot = _make_bot(ManiacBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -597,7 +747,8 @@ class TestManiacBotDecisions(unittest.TestCase):
     def test_checks_when_available(self):
         bot = _make_bot(ManiacBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -608,7 +759,8 @@ class TestManiacBotDecisions(unittest.TestCase):
     def test_folds_as_last_resort(self):
         bot = _make_bot(ManiacBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -630,7 +782,8 @@ class TestBullyBotDecisions(unittest.TestCase):
     def test_raises_with_pressure_hand(self, _mock):
         bot = _make_bot(BullyBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -645,7 +798,8 @@ class TestBullyBotDecisions(unittest.TestCase):
     def test_bets_with_strong_hand_when_no_raise(self, _mock):
         bot = _make_bot(BullyBot)
         game = _make_game(pot=50)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -661,7 +815,8 @@ class TestBullyBotDecisions(unittest.TestCase):
         # pot=0, so bet_amount = 0 < min_bet_amount, triggers fallback
         bot = _make_bot(BullyBot)
         game = _make_game(pot=0)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -678,7 +833,8 @@ class TestBullyBotDecisions(unittest.TestCase):
         # call_amount <= stack * 0.3: 10 <= 500 * 0.3 = 150
         bot = _make_bot(BullyBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -694,7 +850,8 @@ class TestBullyBotDecisions(unittest.TestCase):
         # call_amount > stack * 0.3: 200 > 500 * 0.3 = 150
         bot = _make_bot(BullyBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.CHECK],
             min_raise_amount=10,
@@ -709,7 +866,8 @@ class TestBullyBotDecisions(unittest.TestCase):
     def test_checks_when_hand_too_weak_to_raise(self, _mock):
         bot = _make_bot(BullyBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK, ActionType.FOLD],
             min_raise_amount=10,
@@ -724,7 +882,8 @@ class TestBullyBotDecisions(unittest.TestCase):
     def test_folds_as_fallback(self, _mock):
         bot = _make_bot(BullyBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -740,7 +899,8 @@ class TestBullyBotDecisions(unittest.TestCase):
         bot = _make_bot(BullyBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -765,7 +925,8 @@ class TestGrinderBotDecisions(unittest.TestCase):
     def test_raises_with_value_hand(self, _mock):
         bot = _make_bot(GrinderBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -781,7 +942,8 @@ class TestGrinderBotDecisions(unittest.TestCase):
     def test_bets_with_value_hand_when_no_raise(self, _mock):
         bot = _make_bot(GrinderBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -798,7 +960,8 @@ class TestGrinderBotDecisions(unittest.TestCase):
         # call_amount <= pot * 0.5: 10 <= 100 * 0.5 = 50
         bot = _make_bot(GrinderBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -815,7 +978,8 @@ class TestGrinderBotDecisions(unittest.TestCase):
         # call_amount > pot * 0.5: 60 > 100 * 0.5 = 50
         bot = _make_bot(GrinderBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -831,7 +995,8 @@ class TestGrinderBotDecisions(unittest.TestCase):
     def test_checks_when_available(self, _mock):
         bot = _make_bot(GrinderBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -847,7 +1012,8 @@ class TestGrinderBotDecisions(unittest.TestCase):
     def test_folds_as_fallback(self, _mock):
         bot = _make_bot(GrinderBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -864,7 +1030,8 @@ class TestGrinderBotDecisions(unittest.TestCase):
         bot = _make_bot(GrinderBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -888,7 +1055,8 @@ class TestGTOBotDecisions(unittest.TestCase):
     def test_bets_with_strong_hand(self, _mock):
         bot = _make_bot(GTOBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -904,7 +1072,8 @@ class TestGTOBotDecisions(unittest.TestCase):
         bot = _make_bot(GTOBot)
         game = _make_game(pot=100, current_bet=20)
         game.get_player_snapshot.return_value.state.current_bet = 0
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -920,7 +1089,8 @@ class TestGTOBotDecisions(unittest.TestCase):
         # call_amount <= pot: 50 <= 100
         bot = _make_bot(GTOBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -936,7 +1106,8 @@ class TestGTOBotDecisions(unittest.TestCase):
         # call_amount > pot: 150 > 100
         bot = _make_bot(GTOBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -951,7 +1122,8 @@ class TestGTOBotDecisions(unittest.TestCase):
     def test_checks_balanced(self, _mock):
         bot = _make_bot(GTOBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -966,7 +1138,8 @@ class TestGTOBotDecisions(unittest.TestCase):
     def test_folds_when_no_good_option(self, _mock):
         bot = _make_bot(GTOBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -982,7 +1155,8 @@ class TestGTOBotDecisions(unittest.TestCase):
         bot = _make_bot(GTOBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1007,7 +1181,8 @@ class TestSharkBotDecisions(unittest.TestCase):
         bot = _make_bot(SharkBot)
         game = _make_game(pot=100, current_bet=20)
         game.get_player_snapshot.return_value.state.current_bet = 0
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -1022,7 +1197,8 @@ class TestSharkBotDecisions(unittest.TestCase):
     def test_value_bets_with_strong_hand(self, _mock):
         bot = _make_bot(SharkBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -1038,7 +1214,8 @@ class TestSharkBotDecisions(unittest.TestCase):
         bot = _make_bot(SharkBot)
         # pot=0 so bet_amount = 0 < min_bet_amount triggers fallback
         game = _make_game(pot=0)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -1055,7 +1232,8 @@ class TestSharkBotDecisions(unittest.TestCase):
         # not strong (> 0.55), but exploitable (> 0.35)
         bot = _make_bot(SharkBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -1071,7 +1249,8 @@ class TestSharkBotDecisions(unittest.TestCase):
         # call_amount <= pot * 0.66: 50 <= 100 * 0.66 = 66
         bot = _make_bot(SharkBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -1087,7 +1266,8 @@ class TestSharkBotDecisions(unittest.TestCase):
         # call_amount > pot * 0.66: 80 > 100 * 0.66 = 66
         bot = _make_bot(SharkBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.CHECK],
             min_raise_amount=10,
@@ -1102,7 +1282,8 @@ class TestSharkBotDecisions(unittest.TestCase):
     def test_checks_to_trap(self, _mock):
         bot = _make_bot(SharkBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1117,7 +1298,8 @@ class TestSharkBotDecisions(unittest.TestCase):
     def test_folds_when_not_profitable(self, _mock):
         bot = _make_bot(SharkBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -1133,7 +1315,8 @@ class TestSharkBotDecisions(unittest.TestCase):
         bot = _make_bot(SharkBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1158,7 +1341,8 @@ class TestFishBotDecisions(unittest.TestCase):
         # call_amount <= stack * 0.4: 50 <= 500 * 0.4 = 200
         bot = _make_bot(FishBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -1174,7 +1358,8 @@ class TestFishBotDecisions(unittest.TestCase):
         # call_amount > stack * 0.4: 300 > 500 * 0.4 = 200
         bot = _make_bot(FishBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.CHECK],
             min_raise_amount=10,
@@ -1189,7 +1374,8 @@ class TestFishBotDecisions(unittest.TestCase):
     def test_checks_when_available(self, _mock):
         bot = _make_bot(FishBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1204,7 +1390,8 @@ class TestFishBotDecisions(unittest.TestCase):
     def test_bets_occasionally(self, _mock):
         bot = _make_bot(FishBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET],
             min_raise_amount=10,
@@ -1219,7 +1406,8 @@ class TestFishBotDecisions(unittest.TestCase):
     def test_raises_rarely(self, _mock):
         bot = _make_bot(FishBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE],
             min_raise_amount=10,
@@ -1235,7 +1423,8 @@ class TestFishBotDecisions(unittest.TestCase):
         # equity <= 0.15 threshold, so any_hand is False, won't raise
         bot = _make_bot(FishBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.FOLD],
             min_raise_amount=10,
@@ -1251,7 +1440,8 @@ class TestFishBotDecisions(unittest.TestCase):
         bot = _make_bot(FishBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1277,7 +1467,8 @@ class TestHeroCallerBotDecisions(unittest.TestCase):
         # marginal_hand > 0.20, call_amount <= stack * 0.6: 200 <= 500 * 0.6 = 300
         bot = _make_bot(HeroCallerBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -1294,7 +1485,8 @@ class TestHeroCallerBotDecisions(unittest.TestCase):
         # call_amount > stack * 0.6: 400 > 500 * 0.6 = 300
         bot = _make_bot(HeroCallerBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.CHECK],
             min_raise_amount=10,
@@ -1311,7 +1503,8 @@ class TestHeroCallerBotDecisions(unittest.TestCase):
         # equity <= 0.20 threshold
         bot = _make_bot(HeroCallerBot, stack=500)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.CHECK],
             min_raise_amount=10,
@@ -1327,7 +1520,8 @@ class TestHeroCallerBotDecisions(unittest.TestCase):
     def test_checks_when_available(self, _mock):
         bot = _make_bot(HeroCallerBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1343,7 +1537,8 @@ class TestHeroCallerBotDecisions(unittest.TestCase):
     def test_bets_sometimes(self, _mock):
         bot = _make_bot(HeroCallerBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET],
             min_raise_amount=10,
@@ -1359,7 +1554,8 @@ class TestHeroCallerBotDecisions(unittest.TestCase):
     def test_raises_rarely(self, _mock):
         bot = _make_bot(HeroCallerBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE],
             min_raise_amount=10,
@@ -1375,7 +1571,8 @@ class TestHeroCallerBotDecisions(unittest.TestCase):
     def test_folds_only_when_forced(self, _mock):
         bot = _make_bot(HeroCallerBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -1392,7 +1589,8 @@ class TestHeroCallerBotDecisions(unittest.TestCase):
         bot = _make_bot(HeroCallerBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1417,7 +1615,8 @@ class TestScaredMoneyBotDecisions(unittest.TestCase):
     def test_checks_whenever_possible(self, _mock):
         bot = _make_bot(ScaredMoneyBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK, ActionType.BET],
             call_amount=0,
@@ -1433,7 +1632,8 @@ class TestScaredMoneyBotDecisions(unittest.TestCase):
         # call_amount <= big_blind (10) AND <= stack * 0.05 (500 * 0.05 = 25)
         bot = _make_bot(ScaredMoneyBot, stack=500)
         game = _make_game(big_blind=10)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             call_amount=5,
@@ -1449,7 +1649,8 @@ class TestScaredMoneyBotDecisions(unittest.TestCase):
         # call_amount > big_blind: 20 > 10
         bot = _make_bot(ScaredMoneyBot, stack=500)
         game = _make_game(big_blind=10)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             call_amount=20,
@@ -1464,7 +1665,8 @@ class TestScaredMoneyBotDecisions(unittest.TestCase):
     def test_bets_min_with_premium_hand(self, _mock):
         bot = _make_bot(ScaredMoneyBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.FOLD],
             call_amount=0,
@@ -1480,7 +1682,8 @@ class TestScaredMoneyBotDecisions(unittest.TestCase):
     def test_folds_without_premium_hand(self, _mock):
         bot = _make_bot(ScaredMoneyBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             call_amount=10,
@@ -1495,7 +1698,8 @@ class TestScaredMoneyBotDecisions(unittest.TestCase):
     def test_folds_to_any_significant_pressure(self, _mock):
         bot = _make_bot(ScaredMoneyBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             call_amount=50,
@@ -1511,7 +1715,8 @@ class TestScaredMoneyBotDecisions(unittest.TestCase):
         bot = _make_bot(ScaredMoneyBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             call_amount=0,
@@ -1531,7 +1736,8 @@ class TestWhaleBotDecisions(unittest.TestCase):
     def test_always_raises_when_available(self):
         bot = _make_bot(WhaleBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -1542,7 +1748,8 @@ class TestWhaleBotDecisions(unittest.TestCase):
     def test_bets_big_when_no_raise(self):
         bot = _make_bot(WhaleBot)
         game = _make_game(pot=100)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -1554,7 +1761,8 @@ class TestWhaleBotDecisions(unittest.TestCase):
         # pot=0, so bet_amount = 0 < min_bet_amount * 3
         bot = _make_bot(WhaleBot)
         game = _make_game(pot=0)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET],
             min_raise_amount=10,
@@ -1566,7 +1774,8 @@ class TestWhaleBotDecisions(unittest.TestCase):
     def test_calls_everything(self):
         bot = _make_bot(WhaleBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -1577,7 +1786,8 @@ class TestWhaleBotDecisions(unittest.TestCase):
     def test_goes_all_in_when_available(self):
         bot = _make_bot(WhaleBot, stack=50)
         game = _make_game(stack=50)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.ALL_IN],
             min_raise_amount=10,
@@ -1588,7 +1798,8 @@ class TestWhaleBotDecisions(unittest.TestCase):
     def test_checks_if_must(self):
         bot = _make_bot(WhaleBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1599,7 +1810,8 @@ class TestWhaleBotDecisions(unittest.TestCase):
     def test_rarely_folds(self):
         bot = _make_bot(WhaleBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -1623,7 +1835,8 @@ class TestTiltedBotDecisions(unittest.TestCase):
         # stack < pot * 2: 50 < 100 * 2 = 200, tilted_mindset = True (0.30 > 0.20)
         bot = _make_bot(TiltedBot, stack=50)
         game = _make_game(pot=100, stack=50)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.ALL_IN, ActionType.CALL],
             min_raise_amount=10,
@@ -1639,7 +1852,8 @@ class TestTiltedBotDecisions(unittest.TestCase):
         # tilted_mindset = False (0.10 <= 0.20)
         bot = _make_bot(TiltedBot, stack=50)
         game = _make_game(pot=100, stack=50)
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.ALL_IN, ActionType.RAISE],
             min_raise_amount=10,
@@ -1654,7 +1868,8 @@ class TestTiltedBotDecisions(unittest.TestCase):
     def test_raises_aggressively(self, _mock):
         bot = _make_bot(TiltedBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.RAISE, ActionType.CALL],
             min_raise_amount=10,
@@ -1669,7 +1884,8 @@ class TestTiltedBotDecisions(unittest.TestCase):
     def test_bets_aggressively(self, _mock):
         bot = _make_bot(TiltedBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.BET, ActionType.CHECK],
             min_raise_amount=10,
@@ -1684,7 +1900,8 @@ class TestTiltedBotDecisions(unittest.TestCase):
     def test_calls_too_often(self, _mock):
         bot = _make_bot(TiltedBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CALL, ActionType.FOLD],
             min_raise_amount=10,
@@ -1699,7 +1916,8 @@ class TestTiltedBotDecisions(unittest.TestCase):
     def test_checks_when_nothing_else(self, _mock):
         bot = _make_bot(TiltedBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,
@@ -1714,7 +1932,8 @@ class TestTiltedBotDecisions(unittest.TestCase):
     def test_folds_as_last_resort(self, _mock):
         bot = _make_bot(TiltedBot)
         game = _make_game()
-        action = bot.decide_action(
+        action = _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.FOLD],
             min_raise_amount=10,
@@ -1730,7 +1949,8 @@ class TestTiltedBotDecisions(unittest.TestCase):
         bot = _make_bot(TiltedBot)
         community = [Card(suit=Suit.CLUBS, rank=Rank.TEN)]
         game = _make_game(community_cards=community)
-        bot.decide_action(
+        _decide(
+            bot,
             game=game,
             valid_actions=[ActionType.CHECK],
             min_raise_amount=10,

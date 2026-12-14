@@ -1,17 +1,13 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
+from ...playerdecision import PlayerRequest, PlayerResponse
 from ...utils import estimate_holding_strength
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["TightPassiveBot"]
 
 
-class TightPassiveBot(Player):
+class TightPassiveBot(LegacyDecisionAdapter, Player):
     """A bot that plays very few hands and avoids big pots without premium holdings.
 
     Uses hand strength evaluation but plays passively even with strong hands.
@@ -26,15 +22,11 @@ class TightPassiveBot(Player):
 
     cls_uid = "901a5f5a990a448b9fba7cd52129c1b8"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        call_amount: int,
-        **_,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Play passively, avoiding raises and large bets even with good equity."""
+        game = request.game
+        valid_actions = request.valid_actions
+        call_amount = request.call_amount
         snapshot = game.get_player_snapshot(self.uid)
         # Evaluate hand strength but still play too passively
         private_cards = snapshot.state.holding.cards
@@ -63,13 +55,13 @@ class TightPassiveBot(Player):
 
         # Check is always preferred when free
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
         # Call only if the amount is small relative to the pot and hand is strong
         if ActionType.CALL in valid_actions and strong_hand:
             # Only call if it's less than 10% of stack and pot is worth it
-            if call_amount <= snapshot.state.stack * 0.1:
-                return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+            if call_amount <= request.max_amount * 0.1:
+                return PlayerResponse.call()
 
         # Fold in most other situations (never raises or bets, even with premium)
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

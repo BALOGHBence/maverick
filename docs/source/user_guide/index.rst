@@ -12,6 +12,7 @@ User Guide
    games
    scoring_and_estimation
    custom_players
+   player_migration
    player_isolation
    saving_games
    betting_rules

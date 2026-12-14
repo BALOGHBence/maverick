@@ -4,7 +4,7 @@ import dataclasses
 import unittest
 from collections.abc import Mapping
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from maverick import (
     ActionType,
@@ -255,7 +255,8 @@ class TestPlayerViewInGame(unittest.TestCase):
         game = _make_game(p1, p2)
         game.start()
 
-        p1.last_action.amount = 123_456
+        with self.assertRaises(ValidationError):
+            p1.last_action.amount = 123_456
         p1.last_action.payload["fake"] = True
         for event in game.history:
             if event.action is not None:

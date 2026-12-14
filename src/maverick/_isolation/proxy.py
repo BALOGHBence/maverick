@@ -2,7 +2,7 @@
 Engine side of process isolation.
 
 :class:`ProcessPlayer` runs a player in its own worker process and forwards
-``decide_action`` and the player's event hooks to it. Workers are started with the
+``decide`` and the player's event hooks to it. Workers are started with the
 ``spawn`` method, so they share no memory with the engine. With ``fork``, a worker
 would inherit a copy of the engine, including the state of the random number generator
 that shuffles the deck.
@@ -27,8 +27,8 @@ from pydantic import ValidationError
 
 from ..enums import GameEventType
 from ..events import GameEvent
-from ..player import Player
-from ..playeraction import PlayerAction
+from ..player import Player, warn_legacy_player
+from ..playerdecision import PlayerRequest, PlayerResponse
 from ..playerview import PlayerView
 from .worker import ViewDelta, run_worker
 
@@ -46,7 +46,7 @@ class PlayerFailure(Exception):
     """An isolated player failed to produce an action.
 
     Raised when the worker times out, raises an exception, returns something that is
-    not a valid ``PlayerAction``, or has died. The engine folds the player's hand.
+    not a valid ``PlayerResponse``, or has died. The engine folds the player's hand.
 
     .. versionadded:: 0.7.0
     """
@@ -249,27 +249,34 @@ class ProcessPlayer:
         if not self._dead and self._conn is not None:
             self._send(("seed", seed), fail=False)
 
-    def decide_action(self, *, game: PlayerView, **kwargs: Any) -> PlayerAction:
-        """Forward a decision to the worker and return its action.
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
+        """Forward a decision to the worker and return its response.
 
         Raises
         ------
         PlayerFailure
-            If no valid action is received.
+            If no valid response is received.
         """
+        warn_legacy_player(self.player)
         reply = self._request(
-            lambda seq: ("decide", seq, self._delta(game), kwargs), "decide"
+            lambda seq: (
+                "decide",
+                seq,
+                self._delta(request.game),
+                request.model_dump(exclude={"game"}),
+            ),
+            "decide",
         )
         if reply.get("error"):
             raise PlayerFailure(
-                f"decide_action of player {self.name!r} raised an exception:\n"
+                f"decide of player {self.name!r} raised an exception:\n"
                 f"{reply['error']}"
             )
         try:
-            return PlayerAction.model_validate(reply.get("action"))
+            return PlayerResponse.model_validate(reply.get("response"))
         except ValidationError as exc:
             raise PlayerFailure(
-                f"Player {self.name!r} returned an invalid action: {exc}"
+                f"Player {self.name!r} returned an invalid response: {exc}"
             ) from exc
 
     def export_state(self) -> Optional[dict[str, Any]]:

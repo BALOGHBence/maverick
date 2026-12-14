@@ -1,16 +1,12 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from ...playerdecision import PlayerRequest, PlayerResponse
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["WhaleBot"]
 
 
-class WhaleBot(Player):
+class WhaleBot(LegacyDecisionAdapter, Player):
     """An extremely loose bot willing to gamble large sums.
 
     Uses hand strength evaluation but loves action and gambles anyway. Understands
@@ -26,17 +22,12 @@ class WhaleBot(Player):
 
     cls_uid = "664c10aa04d34e0d8bfd2a7525539e9e"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        min_bet_amount: int,
-        **_,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Play extremely loose and gamble with large sums, using hand strength minimally."""
-        snapshot = game.get_player_snapshot(self.uid)
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        min_bet_amount = request.min_bet_amount
         # NOTE: WhaleBot doesn't rely on hand strength estimation. In fact it doesn't
         # even look at the cards at all. It loves action more than equity and plays everything.
 
@@ -44,37 +35,29 @@ class WhaleBot(Player):
         if ActionType.RAISE in valid_actions:
             # Huge raises
             raise_amount = min(
-                max(min_raise_amount * 3, game.state.pot), snapshot.state.stack
+                max(min_raise_amount * 3, game.state.pot), request.max_amount
             )
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.RAISE, amount=raise_amount
-            )
+            return PlayerResponse.raise_by(raise_amount)
 
         # Big bets
         if ActionType.BET in valid_actions:
             # Whale bets big
-            bet_amount = min(game.state.pot, snapshot.state.stack)
+            bet_amount = min(game.state.pot, request.max_amount)
             if bet_amount < min_bet_amount * 3:
-                bet_amount = min(min_bet_amount * 5, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+                bet_amount = min(min_bet_amount * 5, request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Calls everything (loves action)
         if ActionType.CALL in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+            return PlayerResponse.call()
 
         # Even all-in doesn't scare a whale
         if ActionType.ALL_IN in valid_actions:
-            return PlayerAction(
-                player_uid=self.uid,
-                action_type=ActionType.ALL_IN,
-                amount=snapshot.state.stack,
-            )
+            return PlayerResponse.all_in()
 
         # Check if must
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
         # Rarely folds
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

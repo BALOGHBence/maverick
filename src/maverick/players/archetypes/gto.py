@@ -1,17 +1,13 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
+from ...playerdecision import PlayerRequest, PlayerResponse
 from ...utils import estimate_holding_strength
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["GTOBot"]
 
 
-class GTOBot(Player):
+class GTOBot(LegacyDecisionAdapter, Player):
     """A bot with strategy driven by game-theory optimal solutions.
 
     Uses hand strength evaluation to implement balanced, theoretically sound play.
@@ -26,16 +22,13 @@ class GTOBot(Player):
 
     cls_uid = "ef7bc5f2eca24a09b25b1daeb0056353"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        call_amount: int,
-        min_bet_amount: int,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Play balanced, theoretically sound poker using hand strength evaluation."""
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        call_amount = request.call_amount
+        min_bet_amount = request.min_bet_amount
         snapshot = game.get_player_snapshot(self.uid)
         # Evaluate hand strength
         private_cards = snapshot.state.holding.cards
@@ -68,10 +61,8 @@ class GTOBot(Player):
 
         # Bet with balanced sizing when strong
         if ActionType.BET in valid_actions and strong_hand:
-            bet_amount = min(max(pot_bet, min_bet_amount), snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+            bet_amount = min(max(pot_bet, min_bet_amount), request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Raise with proper sizing when strong
         if ActionType.RAISE in valid_actions and strong_hand:
@@ -83,22 +74,23 @@ class GTOBot(Player):
             # Ensure we meet minimum raise requirement
             raise_by_amount = max(raise_by_amount, min_raise_amount)
             # Cap at stack
-            raise_by_amount = min(raise_by_amount, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid,
-                action_type=ActionType.RAISE,
-                amount=raise_by_amount,
-            )
+            raise_by_amount = min(raise_by_amount, request.max_amount)
+            return PlayerResponse.raise_by(raise_by_amount)
 
         # Call with proper odds and medium+ hands
         if ActionType.CALL in valid_actions and medium_hand:
             # GTO calling requires proper pot odds
-            if call_amount <= snapshot.state.stack and call_amount <= game.state.pot:
-                return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+            if (
+                call_amount <= request.max_amount
+                and game.state.current_bet - snapshot.state.current_bet
+                <= request.max_amount
+                and call_amount <= game.state.pot
+            ):
+                return PlayerResponse.call()
 
         # Check in balanced way
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
         # Fold when no good option
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

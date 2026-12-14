@@ -1,17 +1,13 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
+from ...playerdecision import PlayerRequest, PlayerResponse
 from ...utils import estimate_holding_strength
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["BullyBot"]
 
 
-class BullyBot(Player):
+class BullyBot(LegacyDecisionAdapter, Player):
     """A bot that uses stack size and intimidation to control the table.
 
     Uses hand strength evaluation to identify when to apply maximum pressure with
@@ -26,16 +22,13 @@ class BullyBot(Player):
 
     cls_uid = "aca0b351a0014764aee814f30c485f2a"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        call_amount: int,
-        min_bet_amount: int,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Use stack size and hand strength to pressure opponents with big bets."""
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        call_amount = request.call_amount
+        min_bet_amount = request.min_bet_amount
         snapshot = game.get_player_snapshot(self.uid)
         # Evaluate hand strength
         private_cards = snapshot.state.holding.cards
@@ -68,32 +61,26 @@ class BullyBot(Player):
             # Overbet to intimidate - 2x minimum raise or 6x BB, whichever is larger
             # min_raise_amount is the minimum raise-by increment
             raise_by_amount = max(min_raise_amount * 2, game.state.big_blind * 6)
-            raise_by_amount = min(raise_by_amount, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid,
-                action_type=ActionType.RAISE,
-                amount=raise_by_amount,
-            )
+            raise_by_amount = min(raise_by_amount, request.max_amount)
+            return PlayerResponse.raise_by(raise_by_amount)
 
         # Overbets to put pressure when strong
         if ActionType.BET in valid_actions and strong_hand:
             # Bully bets big - often pot-sized or more
-            bet_amount = min(game.state.pot, snapshot.state.stack)
+            bet_amount = min(game.state.pot, request.max_amount)
             if bet_amount < min_bet_amount:
-                bet_amount = min(min_bet_amount * 2, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+                bet_amount = min(min_bet_amount * 2, request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Will call to apply pressure
         if ActionType.CALL in valid_actions:
             call_amount = call_amount
             if (
-                call_amount <= snapshot.state.stack * 0.3
+                call_amount <= request.max_amount * 0.3
             ):  # Willing to call reasonable amounts
-                return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+                return PlayerResponse.call()
 
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()

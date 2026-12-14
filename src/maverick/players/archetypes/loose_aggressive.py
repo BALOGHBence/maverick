@@ -1,17 +1,13 @@
-from typing import TYPE_CHECKING
-
 from ...player import Player
 from ...enums import ActionType
-from ...playeraction import PlayerAction
+from ...playerdecision import PlayerRequest, PlayerResponse
 from ...utils import estimate_holding_strength
-
-if TYPE_CHECKING:  # pragma: no cover
-    from ...playerview import PlayerView
+from .._decision_compat import LegacyDecisionAdapter
 
 __all__ = ["LooseAggressiveBot"]
 
 
-class LooseAggressiveBot(Player):
+class LooseAggressiveBot(LegacyDecisionAdapter, Player):
     """A bot that plays a wide range of hands and applies relentless pressure.
 
     Uses hand strength evaluation to identify bluffing opportunities and value betting
@@ -26,16 +22,12 @@ class LooseAggressiveBot(Player):
 
     cls_uid = "e84b81f275c348e8ba589ac278f73a52"
 
-    def decide_action(
-        self,
-        *,
-        game: "PlayerView",
-        valid_actions: list[ActionType],
-        min_raise_amount: int,
-        min_bet_amount: int,
-        **_,
-    ) -> PlayerAction:
+    def decide(self, request: PlayerRequest) -> PlayerResponse:
         """Play aggressively with a wide range of hands using hand strength."""
+        game = request.game
+        valid_actions = request.valid_actions
+        min_raise_amount = request.min_raise_amount
+        min_bet_amount = request.min_bet_amount
         snapshot = game.get_player_snapshot(self.uid)
         # Evaluate hand strength
         private_cards = snapshot.state.holding.cards
@@ -67,26 +59,20 @@ class LooseAggressiveBot(Player):
             # Aggressive raises - typically 3x BB or minimum raise, whichever is larger
             # min_raise_amount is the minimum raise-by increment
             raise_by_amount = max(min_raise_amount, game.state.big_blind * 3)
-            raise_by_amount = min(raise_by_amount, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid,
-                action_type=ActionType.RAISE,
-                amount=raise_by_amount,
-            )
+            raise_by_amount = min(raise_by_amount, request.max_amount)
+            return PlayerResponse.raise_by(raise_by_amount)
 
         if ActionType.BET in valid_actions and any_equity:
             # Aggressive bets
-            bet_amount = min(min_bet_amount * 3, snapshot.state.stack)
-            return PlayerAction(
-                player_uid=self.uid, action_type=ActionType.BET, amount=bet_amount
-            )
+            bet_amount = min(min_bet_amount * 3, request.max_amount)
+            return PlayerResponse.bet(bet_amount)
 
         # Even when can't raise/bet, still call frequently
         if ActionType.CALL in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CALL)
+            return PlayerResponse.call()
 
         if ActionType.CHECK in valid_actions:
-            return PlayerAction(player_uid=self.uid, action_type=ActionType.CHECK)
+            return PlayerResponse.check()
 
         # Fold only as last resort
-        return PlayerAction(player_uid=self.uid, action_type=ActionType.FOLD)
+        return PlayerResponse.fold()
