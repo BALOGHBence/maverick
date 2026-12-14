@@ -828,7 +828,7 @@ class TestProxyProtocol(unittest.TestCase):
             )
         self.assertIsNone(reply["error"])
         self.assertEqual(
-            reply["response"]["decision"]["action_type"], ActionType.CALL.value
+            reply["response"]["decision"]["action_type"], ActionType.CALL.name
         )
         self.assertNotIn("player_uid", reply["response"])
         self.assertFalse(
@@ -1015,7 +1015,7 @@ class TestWorkerLoop(IsolationTestCase):
         reply = self.decide(1, rules=False)
         self.assertEqual(reply["seq"], 1)
         self.assertEqual(
-            reply["response"]["decision"]["action_type"], ActionType.CALL.value
+            reply["response"]["decision"]["action_type"], ActionType.CALL.name
         )
         self.assertIsNone(reply["error"])
         # on_hand_ended doesn't exist on the bot, so the worker reports it
@@ -1096,7 +1096,7 @@ class TestWorkerLoop(IsolationTestCase):
         )
         reply = self.request(engine, "decide", 1, self.delta(), kwargs)
         self.assertEqual(
-            reply["response"]["decision"]["action_type"], ActionType.CHECK.value
+            reply["response"]["decision"]["action_type"], ActionType.CHECK.name
         )
         # no state hooks: nothing to export, and imports are rejected
         self.assertIsNone(self.request(engine, "export", 2)["state"])

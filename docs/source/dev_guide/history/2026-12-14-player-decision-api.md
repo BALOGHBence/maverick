@@ -70,6 +70,12 @@ that fails validation (`InvalidPlayerResponse`), and failures of isolated player
 propagate, as they did with `decide_action`, so bugs in bots are not hidden
 behind a fold.
 
+`ActionType` values are integers (`auto()`), so a schema generated from the enum
+offers an LLM the numbers 1 to 6. `PlayerDecision` therefore uses action names in
+its JSON form and JSON schema, and accepts both names and values. Giving
+`ActionType` string values was rejected: it would change how actions are stored
+in save games and replays, and existing files would no longer load.
+
 ### Testing
 
 `tests/test_player_decision.py` covers the models, the engine flow, legacy
@@ -84,10 +90,6 @@ archetype tests call `decide` directly.
 `ClosedDict` remain temporary compatibility features and are scheduled for
 removal in 1.0.0.
 
-- `ActionType` values are integers (`auto()`), so the JSON schema of
-  `PlayerDecision` offers an LLM the numbers 1 to 6. Their meaning is only in the
-  description. String values would be clearer, but change how actions are
-  serialized in save games and replays.
 - Some older coverage tests still call `decide_action` on built-in bots directly.
   They go through the compatibility adapter and should move to `decide` before
   1.0.0.

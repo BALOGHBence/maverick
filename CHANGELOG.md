@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added the `Player.decide(request)` interface and convenience constructors on
   `PlayerDecision` and `PlayerResponse`.
 - Added `PlayerAction.rationale` to recorded decisions.
+- `PlayerDecision` gives the action type by name in JSON and in its JSON
+  schema (`"RAISE"` instead of `5`), so LLMs get a readable list of actions.
+  It also accepts the numeric values. Recorded actions, save games and
+  replays still store the numeric values.
 
 ### Changed
 

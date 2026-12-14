@@ -59,6 +59,41 @@ def test_decision_normalizes_stray_amount_from_json(action):
     assert decision.amount is None
 
 
+def test_decision_schema_offers_action_names():
+    schema = PlayerDecision.model_json_schema()["properties"]["action_type"]
+    assert schema["type"] == "string"
+    assert schema["enum"] == [action.name for action in ActionType]
+
+
+@pytest.mark.parametrize("value", ["RAISE", "raise", " Raise ", ActionType.RAISE.value])
+def test_decision_accepts_action_names_and_values(value):
+    decision = PlayerDecision.model_validate({"action_type": value, "amount": 40})
+    assert decision.action_type is ActionType.RAISE
+
+
+def test_decision_json_uses_names_and_python_dump_keeps_the_enum():
+    decision = PlayerDecision.raise_by(40)
+    assert decision.model_dump(mode="json") == {"action_type": "RAISE", "amount": 40}
+    assert decision.model_dump()["action_type"] is ActionType.RAISE
+    assert PlayerDecision.model_validate_json(decision.model_dump_json()) == decision
+
+
+def test_recorded_actions_still_store_action_values():
+    action = PlayerAction(player_uid="p1", action_type=ActionType.RAISE, amount=40)
+    assert action.model_dump(mode="json")["action_type"] == ActionType.RAISE.value
+
+
+def test_decision_normalizes_amount_when_action_is_given_by_name():
+    decision = PlayerDecision.model_validate({"action_type": "CALL", "amount": 0})
+    assert decision.amount is None
+
+
+@pytest.mark.parametrize("value", ["SHOVE", "", 99])
+def test_decision_rejects_unknown_actions(value):
+    with pytest.raises(ValidationError):
+        PlayerDecision.model_validate({"action_type": value})
+
+
 @pytest.mark.parametrize("action", [ActionType.BET, ActionType.RAISE])
 @pytest.mark.parametrize("amount", [None, 0, -1])
 def test_bet_and_raise_require_positive_amount(action, amount):

@@ -1,8 +1,11 @@
 """Models for a player's decision request and response."""
 
-from typing import Any, Optional, Self
+from typing import Annotated, Any, Optional, Self
 
 from pydantic import (
+    BeforeValidator,
+    PlainSerializer,
+    WithJsonSchema,
     BaseModel,
     ConfigDict,
     Field,
@@ -16,6 +19,39 @@ from .playerview import PlayerView
 from .playeraction import validate_json_payload
 
 __all__ = ["PlayerRequest", "PlayerDecision", "PlayerResponse"]
+
+
+def _to_action_type(value: Any) -> Any:
+    """Accept an action type by name (``"RAISE"``) or by value (``5``).
+
+    Names are what the JSON schema of :class:`PlayerDecision` offers, and what an
+    LLM is most likely to produce. Values are accepted for data in the format used
+    before names were introduced. Anything else is left for Pydantic to reject.
+    """
+    if isinstance(value, str):
+        try:
+            return ActionType[value.strip().upper()]
+        except KeyError:
+            return value
+    return value
+
+
+# ``ActionType`` values are integers. In the JSON form of a decision, which is what an
+# LLM reads and writes, the action is given by name instead. The value stored in the
+# model is still an ``ActionType``, so recorded actions, save games and replays are
+# not affected.
+_ActionTypeByName = Annotated[
+    ActionType,
+    BeforeValidator(_to_action_type),
+    PlainSerializer(lambda action: action.name, return_type=str, when_used="json"),
+    WithJsonSchema(
+        {
+            "type": "string",
+            "enum": [action.name for action in ActionType],
+            "description": "The action to take.",
+        }
+    ),
+]
 
 
 class PlayerRequest(BaseModel):
@@ -91,7 +127,7 @@ class PlayerDecision(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    action_type: ActionType = Field(..., description="The action to take.")
+    action_type: _ActionTypeByName = Field(..., description="The action to take.")
     amount: Optional[int] = Field(
         default=None,
         ge=0,
@@ -108,7 +144,7 @@ class PlayerDecision(BaseModel):
         if isinstance(data, dict):
             data = dict(data)
             try:
-                action_type = ActionType(data.get("action_type"))
+                action_type = ActionType(_to_action_type(data.get("action_type")))
             except (TypeError, ValueError):
                 return data
             if action_type in (
