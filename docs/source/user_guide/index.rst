@@ -1,5 +1,5 @@
 .. meta::
-   :description: Table of contents of the Maverick user guide, covering games, players, scoring, betting rules, player isolation, saving games, events and reproducibility.
+   :description: Table of contents of the Maverick user guide, covering games, players, scoring, betting rules, player isolation, saving games, events, game transcripts, games as structured data and reproducibility.
 
 User Guide
 ==========
@@ -17,4 +17,6 @@ User Guide
    saving_games
    betting_rules
    events
+   transcribing_games
+   game_data
    reproducibility

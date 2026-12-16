@@ -34,7 +34,8 @@ class GameTranscriber:
 
            A transcript with all hole cards contains hidden information. Don't
            give it to a player, for example as the game history in an LLM
-           prompt, while the game is running.
+           prompt, while the game is running. For a history that a player may
+           see, see the "LLM Player with Memory" example.
 
         .. versionadded:: 0.9.0
 
