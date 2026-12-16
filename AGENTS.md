@@ -65,7 +65,7 @@ Documentation for the project is written using Sphinx. The source files of the d
 
 The documentation has a user guide and a developer guide section, and the user facing classes, functions, enumerations, etc. are documented in the `api_reference.rst` file using the `autosummary` Sphinx extension.
 
-### Development history
+### Development History
 
 Every pull request adds an entry to the development history in `docs/source/dev_guide/history/`, in addition to updating `CHANGELOG.md`. Name the file `YYYY-MM-DD-short-slug.md` and follow the template in `docs/source/dev_guide/history/index.md`: a summary that can be read on its own first, then the details (motivation, changes, breaking changes, design decisions, performance, testing, follow-ups). Link to `design_decisions.md`, issues and PRs instead of repeating them. Entries are not edited after they are merged. These pages are excluded from `llms.txt` via `llms_txt_exclude` in `docs/source/conf.py`.
 
