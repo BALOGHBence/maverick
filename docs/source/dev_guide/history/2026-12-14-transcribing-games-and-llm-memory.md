@@ -9,7 +9,7 @@ myst:
 | | |
 |---|---|
 | **Date** | 2026-12-14 |
-| **PR / Issues** | #… |
+| **PR / Issues** | [#132](https://github.com/BALOGHBence/maverick/pull/132) |
 | **Version** | Unreleased |
 | **Breaking** | No |
 
